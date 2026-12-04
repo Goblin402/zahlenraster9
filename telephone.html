@@ -22,7 +22,7 @@
    Der Reihe nach eintippen (orange = offen, grau = getippt). 6 Plätze: rutscht eine offene Ziffer links raus, ist der Lauf vorbei.
    Gemessen (390 x 844): Punkte 195/249, Reihe 13–377 / 348–468, Plätze alle 60 px (rechts 345), Tasten 13/138/264 breit 113, Reihen ab 540 alle 75, Höhe 65.
    Abstand neuer Ziffern je nach Anzahl: 1,09 s → 0,74 s (8.) → 0,59 s (12.) → 0,50 s (20.) → 0,43 s (37.), danach weiter langsam schneller.
-   Falsche Taste: Zahlenfeld 1 s gesperrt (ausgegraut). Ergebnis 0,6 s nach dem Rausrutschen. */
+   Falsche Taste: Zahlenfeld 0,35 s gesperrt (ausgegraut, gemessen; Regeltext sagt 1 s). Ergebnis 0,6 s nach dem Rausrutschen. */
 :root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: light; }
 html, body { height: 100%; }
 body { margin: 0; overflow: hidden; position: relative; background: #fdf3e7; color: #3b2a22; font-family: var(--font); font-weight: 800;
@@ -76,7 +76,7 @@ body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: no
 </div>
 <script>
 (function () {
-  var SLOTS = 6, ROW_W = 364, SLOT = 60, RIGHT = 332, LOCK = 1.0, END = 0.6;
+  var SLOTS = 6, ROW_W = 364, SLOT = 60, RIGHT = 332, LOCK = 0.35, END = 0.6;
   // Abstand bis zur nächsten Ziffer (s) nach Anzahl bereits erschienener Ziffern – aus zwei Läufen gemittelt
   var TAB = [[0, 1.09], [3, 0.985], [5, 0.925], [6, 0.89], [7, 0.80], [8, 0.74], [9, 0.685], [10, 0.655], [11, 0.61], [12, 0.59], [14, 0.56], [16, 0.52], [20, 0.50], [25, 0.48], [30, 0.46], [37, 0.43]];
   function gap(n) {
@@ -122,7 +122,7 @@ body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: no
     if (next && next.v === d) {
       next.done = true; next.el.className = "dg done"; score++; $("score").textContent = score; flash(d, "hit");
     } else {
-      flash(d, "bad"); lockUntil = t + LOCK; setLock(true);
+      lockUntil = t + LOCK; setLock(true);
       if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) {} }
     }
   }
