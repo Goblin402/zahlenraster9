@@ -21,7 +21,7 @@
 /* Telephone: Ziffern kommen rechts in die Reihe und schieben alles um eine Stelle nach links (0,12 s).
    Der Reihe nach eintippen (orange = offen, grau = getippt). 6 Plätze: rutscht eine offene Ziffer links raus, ist der Lauf vorbei.
    Gemessen (390 x 844): Punkte 195/249, Reihe 13–377 / 348–468, Plätze alle 60 px (rechts 345), Tasten 13/138/264 breit 113, Reihen ab 540 alle 75, Höhe 65.
-   Abstand neuer Ziffern je nach Anzahl: 1,09 s → 0,74 s (8.) → 0,59 s (12.) → 0,50 s (20.) → 0,43 s (37.), danach weiter langsam schneller.
+   Abstand neuer Ziffern: 1,06 s → 0,90 s (6.) → 0,72 s (9.) → 0,60 s (12.) → 0,50 s (20.) → 0,445 s (35.), danach −0,0036 s je Ziffer.
    Falsche Taste: Zahlenfeld 0,35 s gesperrt (ausgegraut, gemessen; Regeltext sagt 1 s). Ergebnis 0,6 s nach dem Rausrutschen. */
 :root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: light; }
 html, body { height: 100%; }
@@ -77,13 +77,9 @@ body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: no
 <script>
 (function () {
   var SLOTS = 6, ROW_W = 364, SLOT = 60, RIGHT = 332, LOCK = 0.35, END = 0.6;
-  // Abstand bis zur nächsten Ziffer (s) nach Anzahl bereits erschienener Ziffern – aus zwei Läufen gemittelt
-  var TAB = [[0, 1.09], [3, 0.985], [5, 0.925], [6, 0.89], [7, 0.80], [8, 0.74], [9, 0.685], [10, 0.655], [11, 0.61], [12, 0.59], [14, 0.56], [16, 0.52], [20, 0.50], [25, 0.48], [30, 0.46], [37, 0.43]];
-  function gap(n) {
-    if (n >= 37) return Math.max(0.28, 0.43 - 0.004 * (n - 37));
-    for (var i = 1; i < TAB.length; i++) if (n <= TAB[i][0]) { var a = TAB[i - 1], b = TAB[i]; return a[1] + (b[1] - a[1]) * (n - a[0]) / (b[0] - a[0]); }
-    return 0.43;
-  }
+  // Abstand bis zur nächsten Ziffer (s), Index = wievielte Ziffer – aus zwei Läufen Bild für Bild gemessen (trifft beide auf 0,04 s)
+  var GAP = [1.062, 1.032, 0.998, 0.956, 0.939, 0.901, 0.851, 0.779, 0.72, 0.673, 0.631, 0.601, 0.578, 0.559, 0.545, 0.531, 0.528, 0.512, 0.506, 0.5, 0.503, 0.496, 0.495, 0.489, 0.482, 0.478, 0.473, 0.481, 0.478, 0.478, 0.467, 0.459, 0.453, 0.45, 0.445, 0.445, 0.445];
+  function gap(n) { return n < GAP.length ? GAP[n] : Math.max(0.28, GAP[GAP.length - 1] - 0.0036 * (n - GAP.length + 1)); }
   var $ = function (id) { return document.getElementById(id); };
   var row = $("row"), pad = $("pad");
   var keys = {};
