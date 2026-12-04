@@ -1,0 +1,220 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>
+/* Zoomen verhindern: Pinch-Gesten (Safari), Zwei-Finger-Bewegungen und Doppeltipp */
+(function () {
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();
+</script>
+<style>html, body, body * { touch-action: none !important; overscroll-behavior: none; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }</style>
+<title>Telephone</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
+<style>
+/* Telephone: Ziffern kommen rechts in die Reihe und schieben alles um eine Stelle nach links (0,12 s).
+   Der Reihe nach eintippen (orange = offen, grau = getippt). 6 Plätze: rutscht eine offene Ziffer links raus, ist der Lauf vorbei.
+   Gemessen (390 x 844): Punkte 195/249, Reihe 13–377 / 348–468, Plätze alle 60 px (rechts 345), Tasten 13/138/264 breit 113, Reihen ab 540 alle 75, Höhe 65.
+   Abstand neuer Ziffern je nach Anzahl: 1,09 s → 0,74 s (8.) → 0,59 s (12.) → 0,50 s (20.) → 0,43 s (37.), danach weiter langsam schneller.
+   Falsche Taste: Zahlenfeld 1 s gesperrt (ausgegraut). Ergebnis 0,6 s nach dem Rausrutschen. */
+:root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: light; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; position: relative; background: #fdf3e7; color: #3b2a22; font-family: var(--font); font-weight: 800;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: center; z-index: 6; }
+.bar button, .best { background: rgba(59, 42, 34, 0.9); color: #fdf3e7; border: 0; border-radius: 999px; padding: 0.5em 0.95em; font: inherit; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
+.bar button { cursor: pointer; }
+.bar button:focus-visible { outline: 2px solid #3b2a22; outline-offset: 2px; }
+.score { position: absolute; left: 0; right: 0; top: calc(249 / 844 * 100%); transform: translateY(-50%); text-align: center; font-size: calc(56 / 390 * 100vw); line-height: 1; font-variant-numeric: tabular-nums; }
+.row { position: absolute; left: calc(13 / 390 * 100%); width: calc(364 / 390 * 100%); top: calc(348 / 844 * 100%); height: calc(120 / 844 * 100%);
+  box-sizing: border-box; background: #fff; border: 2px solid #f8d6a4; border-radius: calc(26 / 390 * 100vw); overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
+.row.fail { border: 3px solid #e14f48; box-shadow: 0 0 0 1px #e14f48 inset; }
+.dg { position: absolute; top: 50%; left: 0; width: calc(60 / 364 * 100%); margin-left: calc(-30 / 364 * 100%); text-align: center; transform: translateY(-50%);
+  font-size: calc(58 / 390 * 100vw); line-height: 1; color: #ff6a33; transition: left 0.12s cubic-bezier(0.2, 0.8, 0.3, 1), color 0.1s linear, opacity 0.12s linear; }
+.dg.done { color: #dacdc8; }
+.pad { position: absolute; left: calc(13 / 390 * 100%); width: calc(364 / 390 * 100%); top: calc(540 / 844 * 100%); height: calc(290 / 844 * 100%);
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); column-gap: calc(12 / 390 * 100vw); row-gap: calc(10 / 844 * 100vh); }
+.key { border: 1.5px solid #f8d6a4; border-radius: calc(15 / 390 * 100vw); background: #fff; color: #3b2a22; font: inherit; font-size: calc(30 / 390 * 100vw);
+  box-shadow: 0 calc(6 / 390 * 100vw) 0 #fbb064; margin-bottom: calc(6 / 390 * 100vw); padding: 0; cursor: pointer; transition: background-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.12s, transform 0.06s; }
+.key.z { grid-column: 2; }
+.key.hit { background: #22b597; color: #fff; border-color: #1a9a80; box-shadow: 0 calc(6 / 390 * 100vw) 0 #14806b; transition: none; }
+.key.bad { background: #ffd9d5; border-color: #e14f48; box-shadow: 0 calc(6 / 390 * 100vw) 0 #e14f48; transition: none; }
+.pad.lock .key { background: #f6f1ec; color: #c9bdb6; border-color: #ece3db; box-shadow: 0 calc(6 / 390 * 100vw) 0 #e8ddd3; }
+.key:focus-visible { outline: 3px solid #3b2a22; outline-offset: 2px; }
+.intro { position: absolute; inset: 0; z-index: 4; background: rgba(30, 26, 24, 0.78); color: #fff; }
+.intro[hidden] { display: none; }
+.intro p { position: absolute; left: 0; right: 0; top: calc(560 / 844 * 100%); transform: translateY(-50%); margin: 0; text-align: center; font-size: calc(22 / 390 * 100vw); line-height: 1.12; }
+.result { position: absolute; inset: 0; z-index: 7; background: rgba(30, 22, 18, 0.9); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.result[hidden], .rec[hidden] { display: none; }
+.lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
+.pts { font-size: min(13vw, 56px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.rec { color: #ffd34d; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.result button { margin-top: 10px; background: #22b597; color: #fff; border: 2px solid #7ee3cc; border-radius: 12px; padding: 0.65em 1.6em; font: inherit; font-size: 17px; cursor: pointer; }
+.result button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<div class="bar">
+  <button id="reset" type="button">&#8635; Reset</button>
+  <div class="best" id="best"><b>Best</b>--</div>
+</div>
+<div class="score" id="score">0</div>
+<div class="row" id="row"></div>
+<div class="pad" id="pad"></div>
+<div class="intro" id="intro"><p>Tippe die Ziffern,<br>bevor sie<br>wegrutschen!</p></div>
+<div class="result" id="result" hidden>
+  <div class="lbl">Dein Ergebnis</div>
+  <div class="pts" id="pts">0 Pts</div>
+  <div class="rec" id="rec" hidden>Neuer Rekord</div>
+  <button id="ok" type="button">&#10003; OKAY</button>
+</div>
+<script>
+(function () {
+  var SLOTS = 6, ROW_W = 364, SLOT = 60, RIGHT = 332, LOCK = 1.0, END = 0.6;
+  // Abstand bis zur nächsten Ziffer (s) nach Anzahl bereits erschienener Ziffern – aus zwei Läufen gemittelt
+  var TAB = [[0, 1.09], [3, 0.985], [5, 0.925], [6, 0.89], [7, 0.80], [8, 0.74], [9, 0.685], [10, 0.655], [11, 0.61], [12, 0.59], [14, 0.56], [16, 0.52], [20, 0.50], [25, 0.48], [30, 0.46], [37, 0.43]];
+  function gap(n) {
+    if (n >= 37) return Math.max(0.28, 0.43 - 0.004 * (n - 37));
+    for (var i = 1; i < TAB.length; i++) if (n <= TAB[i][0]) { var a = TAB[i - 1], b = TAB[i]; return a[1] + (b[1] - a[1]) * (n - a[0]) / (b[0] - a[0]); }
+    return 0.43;
+  }
+  var $ = function (id) { return document.getElementById(id); };
+  var row = $("row"), pad = $("pad");
+  var keys = {};
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].forEach(function (d) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "key" + (d === 0 ? " z" : ""); b.textContent = d;
+    b.addEventListener("pointerdown", function (e) { e.preventDefault(); press(d); });
+    pad.appendChild(b); keys[d] = b;
+  });
+  var state = "intro", gen = 0, t = 0, nextAt = 0, count = 0, digits = [], score = 0, best = 0, lockUntil = -1, raf = 0, last = 0, endAt = 0;
+  try { best = parseInt(localStorage.getItem("telephone-best"), 10) || 0; } catch (e) {}
+  function showBest() { $("best").innerHTML = "<b>Best</b>" + (best ? best : "--"); }
+  showBest();
+  function xOf(pos) { return ((RIGHT - pos * SLOT) / ROW_W * 100) + "%"; }
+  function place(d) { d.el.style.left = xOf(d.pos); }
+  function arrive() {
+    digits.forEach(function (d) { d.pos++; place(d); });
+    var v = Math.floor(Math.random() * 10), el = document.createElement("div");
+    el.className = "dg"; el.textContent = v; el.style.opacity = "0"; row.appendChild(el);
+    var d = { v: v, el: el, pos: -1, done: false }; place(d); void el.offsetWidth;
+    d.pos = 0; place(d); el.style.opacity = "1"; digits.push(d);
+    count++;
+    // offene Ziffer links rausgerutscht?
+    var lost = digits.some(function (q) { return !q.done && q.pos >= SLOTS; });
+    digits = digits.filter(function (q) { if (q.pos > SLOTS) { q.el.remove(); return false; } return true; });
+    if (lost) fail();
+  }
+  function setLock(on) { pad.className = on ? "pad lock" : "pad"; }
+  function flash(d, cls) {
+    var k = keys[d]; k.classList.remove("hit", "bad"); void k.offsetWidth; k.classList.add(cls);
+    clearTimeout(k._t); k._t = setTimeout(function () { k.classList.remove(cls); }, cls === "hit" ? 110 : 200);
+  }
+  function press(d) {
+    if (state === "intro") { start(); return; }
+    if (state !== "run" || t < lockUntil) return;
+    var next = null; for (var i = 0; i < digits.length; i++) if (!digits[i].done) { next = digits[i]; break; }
+    if (next && next.v === d) {
+      next.done = true; next.el.className = "dg done"; score++; $("score").textContent = score; flash(d, "hit");
+    } else {
+      flash(d, "bad"); lockUntil = t + LOCK; setLock(true);
+      if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) {} }
+    }
+  }
+  function fail() {
+    state = "dead"; endAt = t + END; row.className = "row fail"; setLock(true);
+    if (navigator.vibrate) { try { navigator.vibrate(80); } catch (e) {} }
+  }
+  function finish() {
+    state = "done";
+    var rec = score > best;
+    if (rec) { best = score; try { localStorage.setItem("telephone-best", String(best)); } catch (e) {} showBest(); }
+    $("rec").hidden = !rec; $("pts").textContent = score + " Pts"; $("result").hidden = false;
+  }
+  function step(dt) {
+    t += dt;
+    if (state === "run") {
+      while (state === "run" && t >= nextAt) { arrive(); nextAt += gap(count - 1); }
+      if (lockUntil > 0 && t >= lockUntil) { lockUntil = -1; setLock(false); }
+    } else if (state === "dead" && t >= endAt) finish();
+  }
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    step(dt);
+    if (state === "run" || state === "dead") raf = requestAnimationFrame(frame);
+  }
+  function reset() {
+    gen++; cancelAnimationFrame(raf);
+    state = "intro"; t = 0; count = 0; score = 0; lockUntil = -1;
+    digits.forEach(function (d) { d.el.remove(); }); digits = [];
+    row.className = "row"; setLock(false); $("score").textContent = "0"; $("intro").hidden = false; $("result").hidden = true;
+  }
+  function start() {
+    state = "run"; $("intro").hidden = true; t = 0; nextAt = 0.05;
+    last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  $("intro").addEventListener("pointerdown", function (e) { e.preventDefault(); if (state === "intro") start(); });
+  document.addEventListener("keydown", function (e) {
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(+e.key); }
+  });
+  function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
+  bindTap($("reset"), reset); bindTap($("ok"), reset);
+  document.addEventListener("touchstart", function (e) { var el = e.target; if (!(el.closest && el.closest(".bar, .result, #trx"))) e.preventDefault(); }, { passive: false });
+  ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
+  reset();
+  window.__tp = {
+    get s() { return { state: state, t: t, score: score, count: count, locked: t < lockUntil, pend: digits.filter(function (d) { return !d.done; }).map(function (d) { return d.v; }) }; },
+    press: press, gap: gap
+  };
+})();
+</script>
+<style>
+#trx{position:fixed;inset:0;z-index:99999;background:rgba(8,6,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center}
+#trx[hidden]{display:none}
+#trx, #trx *{touch-action:manipulation !important;-webkit-user-select:text;user-select:text}
+#trx h2{font:800 20px system-ui,-apple-system,sans-serif;margin:0}
+#trx p{margin:0;max-width:340px;opacity:.8;line-height:1.35}
+#trx textarea{width:min(340px,90vw);height:110px;border-radius:12px;border:1px solid #555;background:#1b1b1f;color:#eee;font:12px ui-monospace,monospace;padding:10px;resize:none}
+#trx .row{display:flex;gap:10px}
+#trx button{border:0;border-radius:12px;padding:12px 18px;font:800 16px system-ui,-apple-system,sans-serif;cursor:pointer;background:#3a3a3c;color:#fff}
+#trx button.main{background:#f5d55a;color:#111}
+#trx button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="trx" hidden role="dialog" aria-modal="true" aria-labelledby="trx-h">
+  <h2 id="trx-h">Highscores übertragen</h2>
+  <p>Kopiere den Code und füge ihn in der Trainer-App unter „Highscores übertragen“ ein.</p>
+  <textarea id="trx-code" readonly aria-label="Übertragungscode"></textarea>
+  <div class="row"><button class="main" id="trx-copy" type="button">Kopieren</button><button id="trx-close" type="button">Schließen</button></div>
+</div>
+<script>
+/* Highscores übertragen: "Best" lange drücken (0,6 s) zeigt einen Code mit allen gespeicherten Werten dieser App. */
+(function () {
+  var best = document.getElementById("best"), box = document.getElementById("trx");
+  if (!best || !box) return;
+  var code = document.getElementById("trx-code"), copyBtn = document.getElementById("trx-copy"), timer = 0;
+  function makeCode() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); data[k] = localStorage.getItem(k); } } catch (e) {}
+    return "TR1:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function show() { code.value = makeCode(); copyBtn.textContent = "Kopieren"; box.hidden = false; }
+  best.addEventListener("pointerdown", function () { clearTimeout(timer); timer = setTimeout(show, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { best.addEventListener(t, function () { clearTimeout(timer); }); });
+  ["pointerdown", "pointerup", "click", "touchstart", "touchend"].forEach(function (t) {
+    box.addEventListener(t, function (e) { e.stopPropagation(); });
+  });
+  copyBtn.addEventListener("click", function () {
+    function done() { copyBtn.textContent = "Kopiert ✓"; }
+    try { navigator.clipboard.writeText(code.value).then(done, function () { code.select(); document.execCommand("copy"); done(); }); }
+    catch (e) { code.select(); try { document.execCommand("copy"); done(); } catch (e2) {} }
+  });
+  document.getElementById("trx-close").addEventListener("click", function () { box.hidden = true; });
+})();
+</script>
+
+</body></html>
