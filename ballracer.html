@@ -72,6 +72,10 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   var HALF = 12.8, BALL_R = 1.55;     // Karten-px
   var ACC = 86, VMAX = 93;           // Karten-px/s² bzw. /s
   var CAM_T = 0.14, FALL_T = 0.2, DARK_T = 0.37, BACK_T = 0.6, DT = 1 / 240;
+  // Banden an der Außenseite der drei Haarnadelkurven (Bogenlänge ab Startlinie, Karten-px)
+  var RAILS = [[94.3, 140.8], [297.6, 354.6], [474.8, 567.1]];
+  var RAIL_E = 0.5, RAIL_MU = 0.06, RAIL_W = 1.45;
+  function onRail(s) { for (var i = 0; i < RAILS.length; i++) if (s >= RAILS[i][0] && s <= RAILS[i][1]) return true; return false; }
   var JOY = { x: 195, y: 711, r: 100, knob: 31, max: 70 };
   var $ = function (id) { return document.getElementById(id); };
   var cv = $("cv"), ctx = cv.getContext("2d");
@@ -80,17 +84,24 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   window.addEventListener("resize", resize); resize();
   var N = MAP.length, CUM = [0], LEN = 0;
   for (var i = 0; i < N; i++) { var a = MAP[i], b = MAP[(i + 1) % N]; LEN += Math.hypot(b[0] - a[0], b[1] - a[1]); CUM.push(LEN); }
+  // Banden-Polygone (Bildschirm-Einheiten bei Zoom 1)
+  function railPt(sv, off) { var k = 0; while (k < N - 1 && CUM[k + 1] < sv) k++; var a = MAP[k], b = MAP[(k + 1) % N], l = CUM[k + 1] - CUM[k], t = (sv - CUM[k]) / l, dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l; return [(a[0] + (b[0] - a[0]) * t + dy * off) * K, (a[1] + (b[1] - a[1]) * t - dx * off) * K]; }
+  var RAILP = RAILS.map(function (r) {
+    var ss = [r[0]]; for (var i = 1; i < N; i++) if (CUM[i] > r[0] && CUM[i] < r[1]) ss.push(CUM[i] + 1e-6); ss.push(r[1]);
+    var inner = ss.map(function (v) { return railPt(v, HALF - 0.15); }), outer = ss.map(function (v) { return railPt(v, HALF + RAIL_W); });
+    return inner.concat(outer.reverse());
+  });
   // nächster Punkt auf der Mittellinie: Abstand + Bogenlänge
   function nearest(x, y, hint) {
-    var best = 1e9, bs = 0, from = 0, to = N;
+    var best = 1e9, bs = 0, from = 0, to = N, so = 0, tx = 1, ty = 0;
     if (hint != null) { from = Math.round(hint / LEN * N) - 30; to = from + 60; }
     for (var k = from; k < to; k++) {
       var i = ((k % N) + N) % N, a = MAP[i], b = MAP[(i + 1) % N];
       var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
       var px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(x - px, y - py);
-      if (d < best) { best = d; bs = CUM[i] + t * Math.sqrt(l2); }
+      if (d < best) { var l = Math.sqrt(l2); best = d; bs = CUM[i] + t * l; tx = dx / l; ty = dy / l; so = (x - px) * ty - (y - py) * tx; }
     }
-    return { d: best, s: bs };
+    return { d: best, s: bs, o: so, tx: tx, ty: ty }; // o > 0: Außenseite der Runde
   }
   var state = "intro", ball, cam, prog, lap, lapT, laps, hist, fallT, joy = null, best = 0, trail = [], raf = 0, last = 0, acc = 0;
   try { best = parseFloat(localStorage.getItem("ballracer-best")) || 0; } catch (e) {}
@@ -132,6 +143,17 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     ball.vx += ax * dt; ball.vy += ay * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt;
     var n = nearest(ball.x, ball.y, ((prog % LEN) + LEN) % LEN);
     if (n.d > 40) n = nearest(ball.x, ball.y);
+    // Bande: Ball prallt ab (halb elastisch, etwas Reibung)
+    if (n.o > HALF - BALL_R && onRail(n.s)) {
+      var ox = n.ty, oy = -n.tx, pen = n.o - (HALF - BALL_R);
+      ball.x -= ox * pen; ball.y -= oy * pen; n.d = HALF - BALL_R;
+      var vn = ball.vx * ox + ball.vy * oy;
+      if (vn > 0) {
+        var vt = ball.vx * n.tx + ball.vy * n.ty, f = RAIL_MU * (1 + RAIL_E) * vn;
+        vt = vt > 0 ? Math.max(0, vt - f) : Math.min(0, vt + f);
+        ball.vx = n.tx * vt - ox * RAIL_E * vn; ball.vy = n.ty * vt - oy * RAIL_E * vn;
+      }
+    }
     // Fortschritt (mit Rundenübergang)
     var cur = ((prog % LEN) + LEN) % LEN, ds = n.s - cur; if (ds > LEN / 2) ds -= LEN; if (ds < -LEN / 2) ds += LEN;
     var before = prog; prog += ds;
@@ -157,14 +179,23 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = "#7f2bb7"; ctx.fillRect(0, 0, Wd, Hd);
     var ox = 195 * S - cam.x * K * S, oy = Hd * 454 / 844 - cam.y * K * S;
-    ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * ox, DPR * oy);
+    var AX = 195 * S, AY = Hd * 454 / 844;
+    function layer(f) { ctx.setTransform(DPR * S * f, 0, 0, DPR * S * f, DPR * (AX + f * (ox - AX)), DPR * (AY + f * (oy - AY))); }
     ctx.lineJoin = "round"; ctx.lineCap = "round";
-    // Seitenwand / Schatten
-    ctx.strokeStyle = "#715b25"; ctx.lineWidth = HALF * 2 * K; trackPath(0, 20); ctx.stroke();
+    // Seitenflächen (Perspektive: sichtbar, wo die Kante zur Bildmitte zeigt)
+    var SIDE = ["#5c4a1e", "#6a5522", "#7a6226", "#8c702a", "#9e7f2e", "#b08d31"];
+    for (var li = 0; li < SIDE.length; li++) { layer(0.86 + 0.14 * li / SIDE.length); ctx.strokeStyle = SIDE[li]; ctx.lineWidth = HALF * 2 * K; trackPath(0, 0); ctx.stroke(); }
+    layer(1);
     // Oberfläche
     ctx.strokeStyle = "#c99d2c"; ctx.lineWidth = HALF * 2 * K; trackPath(0, 0); ctx.stroke();
     ctx.strokeStyle = "#e6bd42"; ctx.lineWidth = HALF * 2 * K - 10; trackPath(-1, -3); ctx.stroke();
     ctx.strokeStyle = "#f2cb4d"; ctx.lineWidth = HALF * 2 * K - 34; trackPath(-2, -6); ctx.stroke();
+    // Banden (etwas erhöht)
+    for (var li = 0; li <= 4; li++) {
+      layer(1 + 0.028 * li / 4); ctx.fillStyle = li < 4 ? "#5e4c1f" : "#77612b";
+      RAILP.forEach(function (poly) { ctx.beginPath(); poly.forEach(function (p, j) { j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.closePath(); ctx.fill(); });
+    }
+    layer(1);
     // Startlinie
     var a = MAP[0], b = MAP[1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l;
     ctx.strokeStyle = "#9c2416"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo((a[0] + nx * HALF) * K, (a[1] + ny * HALF) * K); ctx.lineTo((a[0] - nx * HALF) * K, (a[1] - ny * HALF) * K); ctx.stroke();
