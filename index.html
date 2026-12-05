@@ -111,6 +111,7 @@ h1{font-size:28px;margin:8px 0 20px}
     <a href="e-ausweichen.html" data-g="e-ausweichen">Ausweichen<small>Punkt ziehen, roten Kugeln ausweichen</small></a>
     <a href="e-bruecke.html" data-g="e-bruecke">Brücke<small>Halten und loslassen, Brücke muss genau passen</small></a>
     <a href="kenneysrace2.html" data-g="kenneysrace2">Kenneys Race · Schnee<small>Neue Strecke: Haarnadeln, Kehre, Schikane – 2 Runden</small></a>
+    <a href="kenneysrace3.html" data-g="kenneysrace3">Kenneys Race · Nacht<small>Hundeknochen im Uhrzeigersinn: 240°-Ballonkurven, Schlängel-Gerade</small></a>
     <h2 style="--c:#e2725b">Tools</h2>
     <a href="apm.html" data-g="apm">APM · Aki Pace Maker<small>Sushi-Pacemaker: 30 Minuten, Teller zählen, Soll-Kurve</small></a>
     <a href="schussanalyse.html" data-g="schussanalyse">Schussanalyse<small>Kicker-Video auswerten: Ballführung, Winkel, Treffpunkt, Score</small></a>
@@ -161,7 +162,7 @@ h1{font-size:28px;margin:8px 0 20px}
   document.getElementById("home").addEventListener("click", function (e) { e.preventDefault(); close(); });
 
   // Highscores aus einem Code übernehmen. Zeiten (Zahlenraster, Dice Roll, React, Time's Up): kleiner ist besser, sonst größer.
-  var LOWER = /^(kenneysrace2-best|ballracer-best|kenneysrace-best|quickmaths-best|e-ampel-best|siebensek-best|zahlenfolge-best|speedgolf-best|zr-best|zr2-best|zr9-best|dr-total-|dr-avg-|react-best|timesup-best|zrz-best)/;
+  var LOWER = /^(kenneysrace3-best|kenneysrace2-best|ballracer-best|kenneysrace-best|quickmaths-best|e-ampel-best|siebensek-best|zahlenfolge-best|speedgolf-best|zr-best|zr2-best|zr9-best|dr-total-|dr-avg-|react-best|timesup-best|zrz-best)/;
   var imp = document.getElementById("imp"), impCode = document.getElementById("imp-code"), impMsg = document.getElementById("imp-msg");
   document.getElementById("imp-open").addEventListener("click", function () { impCode.value = ""; impMsg.textContent = ""; imp.hidden = false; });
   document.getElementById("imp-close").addEventListener("click", function () { imp.hidden = true; });
