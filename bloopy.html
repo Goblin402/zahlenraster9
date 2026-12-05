@@ -24,7 +24,7 @@
    Ab Platte 11: Abstand 229,3 + 1,65 je Platte, Breite −0,83 je Platte.
    Sprung: Gipfel nach 0,639 s, Schwerkraft = Plattenabstand / 0,1812 → Flug 0,85 s + 0,05 s gestaucht = 0,9 s pro Platte.
    Seitlich: halten → 310 px/s (in 0,08 s), loslassen → bremst mit 397 px/s².
-   Fahrende Platten 32,7 px/s (ab Platte 14, ~12 %), brüchige Platten (~16 %) werden beim Landen rot und tragen danach nicht mehr.
+   Fahrende Platten 32,7 px/s (ab Platte 14, ~12 %), brüchige Platten (~16 %) werden beim Landen rot, tragen noch einmal und zerfallen danach.
    Kamera folgt nur nach oben: Linie bei 51,3 % der Höhe, Rate 7,6/s. 1 Punkt je 33,3 px Höhe. */
 :root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
 html, body { height: 100%; }
@@ -92,7 +92,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   function gapPhys(n) { return Math.max(226, GAP0 + GAP_STEP * (n - START_N)); }
   function addPlat(y, n, xc) {
     var w = widthOf(n), x0 = xc != null ? xc - w / 2 : rnd(20, WW - 20 - w);
-    var p = { n: n, y: y, x0: x0, w: w, mv: false, v: 0, a: 0, b: 0, frag: false, broken: false, bt: 0, crack: null };
+    var p = { n: n, y: y, x0: x0, w: w, mv: false, v: 0, a: 0, b: 0, frag: false, cracked: false, broken: false, bt: 0, crack: null };
     if (n >= 14 && Math.random() < P_MOVE) { var hr = rnd(32, 60); p.mv = true; p.a = Math.max(8, x0 - hr); p.b = Math.min(WW - 8 - w, x0 + hr); p.v = Math.random() < 0.5 ? MOVE_V : -MOVE_V; }
     if (n >= START_N && Math.random() < P_FRAG) p.frag = true;
     plats.push(p); return p;
@@ -141,7 +141,11 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
           // Landung, sobald der fallende Ball mit mehr als der Hälfte über der Plattenoberkante ist (auch wenn er von unten halb hineinragt)
           if (y0 <= p.y + LAND_TOL && ball.y + R >= p.y && onPlat(p, ball.x)) {
             ball.y = p.y - R; ball.vy = 0; ball.on = p; ball.sqT = SQUASH;
-            if (p.frag) { p.broken = true; p.crack = makeCrack(p); for (var k = 0; k < 8; k++) sparks.push({ x: ball.x + rnd(-10, 10), y: p.y, vx: rnd(-60, 60), vy: rnd(-120, -40), l: rnd(0.3, 0.5), a: 0 }); }
+            if (p.frag) {
+              if (!p.cracked) { p.cracked = true; p.crack = makeCrack(p); } // 1. Landung: rot mit Rissen, trägt noch einmal
+              else { p.broken = true; p.bt = 0; } // 2. Landung: Absprung klappt noch, dann zerfällt sie
+              for (var k = 0; k < 8; k++) sparks.push({ x: ball.x + rnd(-10, 10), y: p.y, vx: rnd(-60, 60), vy: rnd(-120, -40), l: rnd(0.3, 0.5), a: 0 });
+            }
             break;
           }
         }
@@ -185,10 +189,14 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     }
     plats.forEach(function (p) {
       if (p.y > cam + VH + 40 || p.y < cam - 40) return;
-      var a = p.broken ? Math.max(0, 1 - Math.max(0, p.bt - 0.0) * 0) : 1;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = p.broken ? "#ee665e" : "#fdd2ae"; rr(p.x0, p.y, p.w, PH, PR); ctx.fill();
-      if (p.crack) { ctx.strokeStyle = "#7d2b27"; ctx.lineWidth = 1.6; ctx.lineJoin = "round"; p.crack.forEach(function (ln) { ctx.beginPath(); ln.forEach(function (q, i) { i ? ctx.lineTo(p.x0 + q[0], p.y + q[1]) : ctx.moveTo(p.x0 + q[0], p.y + q[1]); }); ctx.stroke(); }); }
+      var k = p.broken ? Math.max(0, p.bt - SQUASH) / 0.3 : 0; // zerfällt nach dem Absprung in 0,3 s
+      if (k >= 1) return;
+      var dy = p.broken ? 60 * k * k : 0;
+      ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = p.cracked ? "#ee665e" : "#fdd2ae";
+      if (p.broken && k > 0) { var hw = p.w / 2, sp = 10 * k; rr(p.x0 - sp, p.y + dy, hw - 1, PH, PR); ctx.fill(); rr(p.x0 + hw + 1 + sp, p.y + dy * 1.2, hw - 1, PH, PR); ctx.fill(); }
+      else { rr(p.x0, p.y, p.w, PH, PR); ctx.fill(); }
+      if (p.crack && !(p.broken && k > 0)) { ctx.strokeStyle = "#7d2b27"; ctx.lineWidth = 1.6; ctx.lineJoin = "round"; p.crack.forEach(function (ln) { ctx.beginPath(); ln.forEach(function (q, i) { i ? ctx.lineTo(p.x0 + q[0], p.y + q[1]) : ctx.moveTo(p.x0 + q[0], p.y + q[1]); }); ctx.stroke(); }); }
       ctx.globalAlpha = 1;
     });
     sparks.forEach(function (s) { ctx.globalAlpha = Math.max(0, 1 - s.a / s.l); ctx.fillStyle = "#9ff0ff"; ctx.beginPath(); ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2); ctx.fill(); });
@@ -226,7 +234,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   reset();
   window.__bl = {
     get s() { return { state: state, x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, g: ball.g, cam: cam, score: score, sq: ball.sqT > 0,
-      plats: plats.map(function (p) { return { n: p.n, y: p.y, x0: p.x0, w: p.w, mv: p.mv, frag: p.frag, broken: p.broken }; }) }; },
+      plats: plats.map(function (p) { return { n: p.n, y: p.y, x0: p.x0, w: p.w, mv: p.mv, frag: p.frag, cracked: p.cracked, broken: p.broken }; }) }; },
     hold: function (d) { dirs = d ? [{ id: "t", d: d }] : []; },
     start: function () { if (state === "intro") start(); },
     step: function (n) { for (var i = 0; i < n; i++) step(DT); },
