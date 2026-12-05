@@ -18,7 +18,7 @@
 <title>Ballracer</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
 <style>
-/* Ballracer: Ball mit dem Joystick 2 Runden über die Strecke steuern, die beste Rundenzeit zählt.
+/* Ballracer: Ball mit dem Joystick 2 Runden (optional 1 Runde, Kästchen oben links) über die Strecke steuern, die beste Rundenzeit zählt.
    Aus zwei Bildschirmaufnahmen vermessen (Minikarte = feste Weltkarte, 1 Karten-px = 3,7 Bildschirm-px):
    Strecke = Mittellinie der Minikarte, Breite 25,6 Karten-px (95 px). Ball r 7 px.
    Fahrmodell: a = 86·Joystick − 86·(v/93)³ (Karten-px/s²) → max 93 Karten-px/s (344 px/s).
@@ -41,6 +41,13 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .intro { position: absolute; inset: 0; z-index: 4; background: rgba(20, 8, 32, 0.72); }
 .intro[hidden] { display: none; }
 .intro p { position: absolute; left: 0; right: 0; top: calc(420 / 844 * 100%); transform: translateY(-50%); margin: 0; text-align: center; font-size: calc(20 / 390 * 100vw); line-height: 1.12; }
+.opt { position: absolute; z-index: 6; top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(max(16px, env(safe-area-inset-left, 0px)) + 44px);
+  display: flex; align-items: center; gap: 0.5em; background: rgba(40, 10, 70, 0.6); color: #fff; border: 0; border-radius: 999px; padding: 0.5em 0.95em 0.5em 0.6em; font: inherit; font-size: 13px; cursor: pointer; }
+.opt i { width: 15px; height: 15px; border-radius: 4px; border: 2px solid rgba(255, 255, 255, 0.75); box-sizing: border-box; display: grid; place-items: center; font-style: normal; font-size: 11px; line-height: 1; }
+.opt[aria-pressed="true"] i { background: #ffd34d; border-color: #ffd34d; color: #3a1a5c; }
+.opt[aria-pressed="false"] i::after { content: ""; }
+.opt[aria-pressed="true"] i::after { content: "\2713"; }
+.opt:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .result { position: absolute; inset: 0; z-index: 7; background: rgba(16, 6, 26, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .result[hidden], .rec[hidden] { display: none; }
 .lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
@@ -55,8 +62,9 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   <button id="reset" type="button">&#8635; Reset</button>
   <div class="best" id="best"><b>Best</b>--</div>
 </div>
+<button class="opt" id="opt" type="button" aria-pressed="false"><i></i>1 Runde</button>
 <div class="hud"><span class="rd" id="rd">RUNDE 1/2</span><div class="tm" id="tm">00:00</div></div>
-<div class="intro" id="intro"><p>2 Runden:<br>Deine Bestzeit<br>zählt.</p></div>
+<div class="intro" id="intro"><p id="introt">2 Runden:<br>Deine Bestzeit<br>zählt.</p></div>
 <div class="result" id="result" hidden>
   <div class="lbl">Dein Ergebnis</div>
   <div class="pts" id="pts">0.00s</div>
@@ -105,6 +113,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   }
   var state = "intro", ball, cam, prog, lap, lapT, laps, hist, fallT, joy = null, best = 0, trail = [], raf = 0, last = 0, acc = 0;
   try { best = parseFloat(localStorage.getItem("ballracer-best")) || 0; } catch (e) {}
+  var ONE = false; try { ONE = localStorage.getItem("ballracer-onelap") === "1"; } catch (e) {}
+  function nLaps() { return ONE ? 1 : 2; }
   function showBest() { $("best").innerHTML = "<b>Best</b>" + (best ? best.toFixed(2) + "s" : "--"); }
   showBest();
   function startPose() {
@@ -117,8 +127,10 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     prog = nearest(p.x, p.y).s; if (prog > LEN / 2) prog -= LEN;
     lap = 0; lapT = 0; laps = []; hist = []; fallT = -1; trail = []; state = "intro"; joy = null;
     $("intro").hidden = false; $("result").hidden = true; hud();
+    $("opt").setAttribute("aria-pressed", ONE ? "true" : "false");
+    $("introt").innerHTML = ONE ? "1 Runde:<br>Deine Zeit<br>zählt." : "2 Runden:<br>Deine Bestzeit<br>zählt.";
   }
-  function hud() { var s = Math.floor(lapT); $("tm").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2); $("rd").textContent = "RUNDE " + Math.min(2, lap + 1) + "/2"; }
+  function hud() { var s = Math.floor(lapT); $("tm").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2); $("rd").textContent = "RUNDE " + Math.min(nLaps(), lap + 1) + "/" + nLaps(); }
   function input() {
     if (!joy) return [0, 0];
     var dx = (joy.x - JOY.x * S) / S, dy = (joy.y - JOY.y * (Hd / 844)) / S, l = Math.hypot(dx, dy), m = Math.min(1, l / JOY.max);
@@ -159,7 +171,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     var before = prog; prog += ds;
     if (prog >= LEN * (lap + 1)) { // Startlinie vorwärts überquert
       laps.push(lapT); lapT = 0; lap++;
-      if (lap >= 2) { finish(); return; }
+      if (lap >= nLaps()) { finish(); return; }
     }
     hist.push({ t: lapTotal(), x: ball.x, y: ball.y, s: prog }); if (hist.length > 400) hist.shift();
     if (n.d > HALF) { fallT = 0; fallStart = lapTotal(); }
@@ -170,7 +182,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     state = "done"; var bl = Math.min.apply(null, laps);
     var rec = !best || bl < best;
     if (rec) { best = bl; try { localStorage.setItem("ballracer-best", best.toFixed(3)); } catch (e) {} showBest(); }
-    $("pts").textContent = bl.toFixed(2) + "s"; $("laps").textContent = "Runde 1: " + laps[0].toFixed(2) + "s · Runde 2: " + laps[1].toFixed(2) + "s";
+    $("pts").textContent = bl.toFixed(2) + "s"; $("laps").textContent = laps.length > 1 ? "Runde 1: " + laps[0].toFixed(2) + "s · Runde 2: " + laps[1].toFixed(2) + "s" : "1 Runde";
     $("rec").hidden = !rec; $("result").hidden = false;
   }
   // Zeichnen
@@ -239,7 +251,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     hud(); draw();
     raf = requestAnimationFrame(frame);
   }
-  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".opt") || e.target.closest(".result") || e.target.closest("#trx")); }
   var jid = null;
   document.addEventListener("pointerdown", function (e) {
     if (ui(e)) return; e.preventDefault();
@@ -257,6 +269,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
   function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
   bindTap($("reset"), reset); bindTap($("ok"), reset);
+  bindTap($("opt"), function () { ONE = !ONE; try { localStorage.setItem("ballracer-onelap", ONE ? "1" : "0"); } catch (e) {} reset(); });
   reset(); last = performance.now(); raf = requestAnimationFrame(frame);
   window.__br = {
     get s() { return { state: state, x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, prog: prog, lap: lap, lapT: lapT, laps: laps.slice(), fall: fallT >= 0, len: LEN }; },
