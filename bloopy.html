@@ -1,0 +1,279 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>
+/* Zoomen verhindern: Pinch-Gesten (Safari), Zwei-Finger-Bewegungen und Doppeltipp */
+(function () {
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();
+</script>
+<style>html, body, body * { touch-action: none !important; overscroll-behavior: none; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }</style>
+<title>Bloopy</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
+<style>
+/* Bloopy: Ball hüpft automatisch von Platte zu Platte, Halten links/rechts lenkt, der Bildschirm ist seitlich verbunden.
+   Alles aus der Bildschirmaufnahme (3 Läufe, 60 fps) vermessen, Einheiten = Bildschirm-px bei 390 Breite:
+   Ball r 13,85. Platte 25,3 hoch. Start: 11 Platten im Abstand 130, 103,7 breit.
+   Ab Platte 11: Abstand 229,3 + 1,65 je Platte, Breite −0,83 je Platte.
+   Sprung: Gipfel nach 0,639 s, Schwerkraft = Plattenabstand / 0,1812 → Flug 0,85 s + 0,05 s gestaucht = 0,9 s pro Platte.
+   Seitlich: halten → 310 px/s (in 0,08 s), loslassen → bremst mit 397 px/s².
+   Fahrende Platten 32,7 px/s (ab Platte 14, ~12 %), brüchige Platten (~16 %) werden beim Landen rot und tragen danach nicht mehr.
+   Kamera folgt nur nach oben: Linie bei 51,3 % der Höhe, Rate 7,6/s. 1 Punkt je 33,3 px Höhe. */
+:root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; position: relative; background: #00749c; color: #fff; font-family: var(--font); font-weight: 800;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: center; z-index: 6; }
+.bar button, .best { background: rgba(0, 40, 56, 0.55); color: #fff; border: 0; border-radius: 999px; padding: 0.5em 0.95em; font: inherit; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
+.bar button { cursor: pointer; }
+.bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.score { position: absolute; left: 0; right: 0; top: calc(258 / 844 * 100%); transform: translateY(-50%); text-align: center; font-size: calc(54 / 390 * 100vw); line-height: 1; font-variant-numeric: tabular-nums; z-index: 2; pointer-events: none; }
+.intro { position: absolute; inset: 0; z-index: 4; background: rgba(6, 22, 28, 0.82); }
+.intro[hidden] { display: none; }
+.intro p { position: absolute; left: 0; right: 0; top: calc(500 / 844 * 100%); transform: translateY(-50%); margin: 0; text-align: center; font-size: calc(20 / 390 * 100vw); line-height: 1.12; }
+.intro i { position: absolute; top: calc(760 / 844 * 100%); width: calc(54 / 390 * 100vw); height: calc(54 / 390 * 100vw); border-radius: 50%; transform: translate(-50%, -50%); }
+.intro i.l { left: 20%; background: rgba(255, 255, 255, 0.18); animation: hl 1.6s ease-in-out infinite; }
+.intro i.r { left: 80%; background: #fff; animation: hr 1.6s ease-in-out infinite; }
+@keyframes hl { 0%, 45% { background: rgba(255, 255, 255, 0.18); } 50%, 95% { background: #fff; } 100% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes hr { 0%, 45% { background: #fff; } 50%, 95% { background: rgba(255, 255, 255, 0.18); } 100% { background: #fff; } }
+.result { position: absolute; inset: 0; z-index: 7; background: rgba(4, 18, 24, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.result[hidden], .rec[hidden] { display: none; }
+.lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
+.pts { font-size: min(13vw, 56px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.rec { color: #ffd34d; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.result button { margin-top: 10px; background: #1f8a6a; color: #fff; border: 2px solid #49e0b4; border-radius: 12px; padding: 0.65em 1.6em; font: inherit; font-size: 17px; cursor: pointer; }
+.result button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<canvas id="cv"></canvas>
+<div class="bar">
+  <button id="reset" type="button">&#8635; Reset</button>
+  <div class="best" id="best"><b>Best</b>--</div>
+</div>
+<div class="score" id="score">0</div>
+<div class="intro" id="intro"><p>Tippe links oder<br>rechts zum<br>Steuern.</p><i class="l"></i><i class="r"></i></div>
+<div class="result" id="result" hidden>
+  <div class="lbl">Dein Ergebnis</div>
+  <div class="pts" id="pts">0 Pts</div>
+  <div class="rec" id="rec" hidden>Neuer Rekord</div>
+  <button id="ok" type="button">&#10003; OKAY</button>
+</div>
+<script>
+(function () {
+  // Welt in Referenz-px (390 breit), y nach unten
+  var WW = 390, R = 13.85, PH = 25.3, PR = 3.5;
+  var START_N = 11, START_GAP = 130, W0 = 103.7, W_STEP = 0.833, W_MIN = 36;
+  var GAP0 = 229.3, GAP_STEP = 1.65, G_RATIO = 0.1812, T_APEX = 0.639, SQUASH = 0.05;
+  var VX_MAX = 310, ACC = 3900, DEC = 397;
+  var MOVE_V = 32.7, P_MOVE = 0.12, P_FRAG = 0.16, PTS = 33.33;
+  var CAM_LINE = 433 / 844, CAM_RATE = 7.6, DT = 1 / 240;
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var Wd = 0, Hd = 0, S = 1, VH = 844, DPR = 1;
+  function resize() { DPR = Math.min(3, window.devicePixelRatio || 1); Wd = cv.clientWidth; Hd = cv.clientHeight; cv.width = Math.round(Wd * DPR); cv.height = Math.round(Hd * DPR); S = Wd / WW; VH = Hd / S; }
+  window.addEventListener("resize", function () { resize(); draw(); }); resize();
+
+  var state = "intro", plats = [], nGen = 0, topY = 0, ball = null, cam = 0, score = 0, best = 0, startY = 0, minY = 0;
+  var dirs = [], trail = [], trailT = 0, deadT = 0, raf = 0, last = 0, acc = 0, sparks = [];
+  try { best = parseInt(localStorage.getItem("bloopy-best"), 10) || 0; } catch (e) {}
+  function showBest() { $("best").innerHTML = "<b>Best</b>" + (best ? best : "--"); }
+  showBest();
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function widthOf(n) { return Math.max(W_MIN, n <= 10 ? W0 : W0 - W_STEP * (n - 10)); }
+  function gapPhys(n) { return Math.max(226, GAP0 + GAP_STEP * (n - START_N)); }
+  function addPlat(y, n, xc) {
+    var w = widthOf(n), x0 = xc != null ? xc - w / 2 : rnd(20, WW - 20 - w);
+    var p = { n: n, y: y, x0: x0, w: w, mv: false, v: 0, a: 0, b: 0, frag: false, broken: false, bt: 0, crack: null };
+    if (n >= 14 && Math.random() < P_MOVE) { var hr = rnd(32, 60); p.mv = true; p.a = Math.max(8, x0 - hr); p.b = Math.min(WW - 8 - w, x0 + hr); p.v = Math.random() < 0.5 ? MOVE_V : -MOVE_V; }
+    if (n >= START_N && Math.random() < P_FRAG) p.frag = true;
+    plats.push(p); return p;
+  }
+  function genUpTo(yTop) {
+    while (topY > yTop) {
+      var n = nGen, gap = n < START_N ? START_GAP : GAP0 + GAP_STEP * (n - START_N);
+      topY -= gap; addPlat(topY, n); nGen++;
+    }
+  }
+  function reset() {
+    cancelAnimationFrame(raf);
+    state = "intro"; plats = []; trail = []; sparks = []; dirs = []; score = 0; trailT = 0; acc = 0;
+    var y0 = 810; addPlat(y0, 0, WW / 2); nGen = 1; topY = y0;
+    cam = 0; genUpTo(-400);
+    ball = { x: WW / 2, y: y0 - R, vx: 0, vy: 0, g: 0, sq: 0, on: plats[0], sqT: 0 };
+    startY = ball.y; minY = ball.y;
+    $("score").textContent = "0"; $("intro").hidden = false; $("result").hidden = true;
+    draw(); last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function launch(p) {
+    var G = gapPhys(p.n), g = G / G_RATIO; ball.g = g; ball.vy = -T_APEX * g; ball.on = null;
+  }
+  function start() { state = "run"; $("intro").hidden = true; launch(plats[0]); }
+  function wrapDx(a, b) { var d = a - b; d -= Math.round(d / WW) * WW; return d; }
+  function onPlat(p, x) { // Ballmitte über der Platte (mit Rand), seitlich verbunden
+    var c = p.x0 + p.w / 2, d = Math.abs(wrapDx(x, c)); return d <= p.w / 2 + R * 0.7;
+  }
+  function step(dt) {
+    // fahrende Platten
+    plats.forEach(function (p) { if (p.mv) { p.x0 += p.v * dt; if (p.x0 < p.a) { p.x0 = p.a; p.v = MOVE_V; } if (p.x0 > p.b) { p.x0 = p.b; p.v = -MOVE_V; } } if (p.broken) p.bt += dt; });
+    if (state !== "run") return;
+    // seitlich
+    var d = dirs.length ? dirs[dirs.length - 1].d : 0;
+    if (d) { var tv = d * VX_MAX; ball.vx += Math.max(-ACC * dt, Math.min(ACC * dt, tv - ball.vx)); }
+    else { var dv = DEC * dt; ball.vx = Math.abs(ball.vx) <= dv ? 0 : ball.vx - Math.sign(ball.vx) * dv; }
+    ball.x += ball.vx * dt; ball.x = ((ball.x % WW) + WW) % WW;
+    if (ball.sqT > 0) { // gestaucht auf der Platte
+      ball.sqT -= dt; if (ball.on && ball.on.mv) ball.x += ball.on.v * dt;
+      if (ball.sqT <= 0) launch(ball.on);
+    } else {
+      var y0 = ball.y; ball.vy += ball.g * dt; ball.y += ball.vy * dt;
+      if (ball.vy > 0) {
+        for (var i = 0; i < plats.length; i++) {
+          var p = plats[i]; if (p.broken) continue;
+          if (y0 + R <= p.y && ball.y + R >= p.y && onPlat(p, ball.x)) {
+            ball.y = p.y - R; ball.vy = 0; ball.on = p; ball.sqT = SQUASH;
+            if (p.frag) { p.broken = true; p.crack = makeCrack(p); for (var k = 0; k < 8; k++) sparks.push({ x: ball.x + rnd(-10, 10), y: p.y, vx: rnd(-60, 60), vy: rnd(-120, -40), l: rnd(0.3, 0.5), a: 0 }); }
+            break;
+          }
+        }
+      }
+    }
+    if (ball.y < minY) { minY = ball.y; score = Math.max(score, Math.floor((startY - minY) / PTS)); }
+    // Kamera nur nach oben
+    var line = cam + CAM_LINE * VH; if (ball.y < line) cam -= (line - ball.y) * (1 - Math.exp(-CAM_RATE * dt));
+    genUpTo(cam - 200);
+    plats = plats.filter(function (p) { return p.y < cam + VH + 200; });
+    trailT += dt; if (trailT >= 1 / 30) { trailT -= 1 / 30; trail.push({ x: ball.x, y: ball.y, a: 0 }); }
+    if (ball.y - R > cam + VH) { state = "dead"; deadT = 0; }
+  }
+  function makeCrack(p) {
+    var c = p.w / 2 + rnd(-p.w * 0.15, p.w * 0.15), pts = [[c - p.w * 0.22, PH * 0.7], [c - p.w * 0.05, PH * 0.45], [c, PH * 0.05]], br = [[c - p.w * 0.05, PH * 0.45], [c + p.w * 0.06, PH * 0.6], [c + p.w * 0.12, PH * 0.95]], br2 = [[c + p.w * 0.06, PH * 0.6], [c + p.w * 0.26, PH * 0.35]];
+    return [pts, br, br2];
+  }
+  function finish() {
+    state = "done";
+    var rec = score > best;
+    if (rec) { best = score; try { localStorage.setItem("bloopy-best", String(best)); } catch (e) {} showBest(); }
+    $("rec").hidden = !rec; $("pts").textContent = score + " Pts"; $("result").hidden = false;
+  }
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  function draw() {
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, -cam * DPR * S);
+    ctx.fillStyle = "#00749c"; ctx.fillRect(0, cam, WW, VH);
+    // Spur (hinter Platten)
+    trail.forEach(function (d) {
+      var k = d.a / 0.38; if (k >= 1) return;
+      var rad = R * 0.58 * Math.pow(1 - k, 1.5);
+      ctx.fillStyle = k < 0.5 ? "#ffffff" : "rgba(170,240,255," + (1 - (k - 0.5) / 0.5 * 0.6) + ")";
+      [0, -WW, WW].forEach(function (o) { ctx.beginPath(); ctx.arc(d.x + o, d.y, rad, 0, Math.PI * 2); ctx.fill(); });
+    });
+    // Ball (hinter Platten, wie im Original)
+    if (state !== "dead" && state !== "done" || (ball.y - R <= cam + VH)) {
+      var sq = ball.sqT > 0 ? Math.sin(Math.min(1, (SQUASH - ball.sqT) / SQUASH) * Math.PI) : 0;
+      var sx = 1 + 0.32 * sq, sy = 1 - 0.38 * sq;
+      ctx.fillStyle = "#fcfbd7";
+      [0, -WW, WW].forEach(function (o) { ctx.beginPath(); ctx.ellipse(ball.x + o, ball.y + R * (1 - sy), R * sx, R * sy, 0, 0, Math.PI * 2); ctx.fill(); });
+    }
+    plats.forEach(function (p) {
+      if (p.y > cam + VH + 40 || p.y < cam - 40) return;
+      var a = p.broken ? Math.max(0, 1 - Math.max(0, p.bt - 0.0) * 0) : 1;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.broken ? "#ee665e" : "#fdd2ae"; rr(p.x0, p.y, p.w, PH, PR); ctx.fill();
+      if (p.crack) { ctx.strokeStyle = "#7d2b27"; ctx.lineWidth = 1.6; ctx.lineJoin = "round"; p.crack.forEach(function (ln) { ctx.beginPath(); ln.forEach(function (q, i) { i ? ctx.lineTo(p.x0 + q[0], p.y + q[1]) : ctx.moveTo(p.x0 + q[0], p.y + q[1]); }); ctx.stroke(); }); }
+      ctx.globalAlpha = 1;
+    });
+    sparks.forEach(function (s) { ctx.globalAlpha = Math.max(0, 1 - s.a / s.l); ctx.fillStyle = "#9ff0ff"; ctx.beginPath(); ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2); ctx.fill(); });
+    ctx.globalAlpha = 1;
+  }
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    acc += dt;
+    while (acc >= DT) { step(DT); acc -= DT; }
+    trail.forEach(function (d) { d.a += dt; }); trail = trail.filter(function (d) { return d.a < 0.38; });
+    sparks.forEach(function (s) { s.a += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 400 * dt; }); sparks = sparks.filter(function (s) { return s.a < s.l; });
+    if (state === "dead") { deadT += dt; if (deadT > 0.25) finish(); }
+    $("score").textContent = score;
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  document.addEventListener("pointerdown", function (e) {
+    if (ui(e)) return; e.preventDefault();
+    var d = e.clientX < Wd / 2 ? -1 : 1;
+    if (state === "intro") start();
+    dirs = dirs.filter(function (q) { return q.id !== e.pointerId; }); dirs.push({ id: e.pointerId, d: d });
+  });
+  function up(e) { dirs = dirs.filter(function (q) { return q.id !== e.pointerId; }); }
+  document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  document.addEventListener("keydown", function (e) {
+    if (e.repeat) return; var d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (!d) return;
+    e.preventDefault(); if (state === "intro") start(); dirs = dirs.filter(function (q) { return q.id !== "k" + d; }); dirs.push({ id: "k" + d, d: d });
+  });
+  document.addEventListener("keyup", function (e) { var d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) dirs = dirs.filter(function (q) { return q.id !== "k" + d; }); });
+  document.addEventListener("touchstart", function (e) { if (!ui(e)) e.preventDefault(); }, { passive: false });
+  ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
+  function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
+  bindTap($("reset"), reset); bindTap($("ok"), reset);
+  reset();
+  window.__bl = {
+    get s() { return { state: state, x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, g: ball.g, cam: cam, score: score, sq: ball.sqT > 0,
+      plats: plats.map(function (p) { return { n: p.n, y: p.y, x0: p.x0, w: p.w, mv: p.mv, frag: p.frag, broken: p.broken }; }) }; },
+    hold: function (d) { dirs = d ? [{ id: "t", d: d }] : []; },
+    start: function () { if (state === "intro") start(); },
+    step: function (n) { for (var i = 0; i < n; i++) step(DT); }
+  };
+})();
+</script>
+<style>
+#trx{position:fixed;inset:0;z-index:99999;background:rgba(8,6,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center}
+#trx[hidden]{display:none}
+#trx, #trx *{touch-action:manipulation !important;-webkit-user-select:text;user-select:text}
+#trx h2{font:800 20px system-ui,-apple-system,sans-serif;margin:0}
+#trx p{margin:0;max-width:340px;opacity:.8;line-height:1.35}
+#trx textarea{width:min(340px,90vw);height:110px;border-radius:12px;border:1px solid #555;background:#1b1b1f;color:#eee;font:12px ui-monospace,monospace;padding:10px;resize:none}
+#trx .row{display:flex;gap:10px}
+#trx button{border:0;border-radius:12px;padding:12px 18px;font:800 16px system-ui,-apple-system,sans-serif;cursor:pointer;background:#3a3a3c;color:#fff}
+#trx button.main{background:#f5d55a;color:#111}
+#trx button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="trx" hidden role="dialog" aria-modal="true" aria-labelledby="trx-h">
+  <h2 id="trx-h">Highscores übertragen</h2>
+  <p>Kopiere den Code und füge ihn in der Trainer-App unter „Highscores übertragen“ ein.</p>
+  <textarea id="trx-code" readonly aria-label="Übertragungscode"></textarea>
+  <div class="row"><button class="main" id="trx-copy" type="button">Kopieren</button><button id="trx-close" type="button">Schließen</button></div>
+</div>
+<script>
+/* Highscores übertragen: "Best" lange drücken (0,6 s) zeigt einen Code mit allen gespeicherten Werten dieser App. */
+(function () {
+  var best = document.getElementById("best"), box = document.getElementById("trx");
+  if (!best || !box) return;
+  var code = document.getElementById("trx-code"), copyBtn = document.getElementById("trx-copy"), timer = 0;
+  function makeCode() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); data[k] = localStorage.getItem(k); } } catch (e) {}
+    return "TR1:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function show() { code.value = makeCode(); copyBtn.textContent = "Kopieren"; box.hidden = false; }
+  best.addEventListener("pointerdown", function () { clearTimeout(timer); timer = setTimeout(show, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { best.addEventListener(t, function () { clearTimeout(timer); }); });
+  ["pointerdown", "pointerup", "click", "touchstart", "touchend"].forEach(function (t) {
+    box.addEventListener(t, function (e) { e.stopPropagation(); });
+  });
+  copyBtn.addEventListener("click", function () {
+    function done() { copyBtn.textContent = "Kopiert ✓"; }
+    try { navigator.clipboard.writeText(code.value).then(done, function () { code.select(); document.execCommand("copy"); done(); }); }
+    catch (e) { code.select(); try { document.execCommand("copy"); done(); } catch (e2) {} }
+  });
+  document.getElementById("trx-close").addEventListener("click", function () { box.hidden = true; });
+})();
+</script>
+
+</body></html>
