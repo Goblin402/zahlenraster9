@@ -73,7 +73,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   var WW = 390, R = 13.85, PH = 25.3, PR = 3.5;
   var START_N = 11, START_GAP = 130, W0 = 103.7, W_STEP = 0.833, W_MIN = 36;
   var GAP0 = 229.3, GAP_STEP = 1.65, G_RATIO = 0.1812, T_APEX = 0.639, SQUASH = 0.05;
-  var VX_MAX = 310, ACC = 3900, DEC = 397;
+  var VX_MAX = 310, ACC = 3900, DEC = 397; var LAND_TOL = 1.5; // Ballmitte darf bis 1,5 px unter der Oberkante liegen
   var MOVE_V = 32.7, P_MOVE = 0.12, P_FRAG = 0.16, PTS = 33.33;
   var CAM_LINE = 433 / 844, CAM_RATE = 7.6, DT = 1 / 240;
   var $ = function (id) { return document.getElementById(id); };
@@ -138,7 +138,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       if (ball.vy > 0) {
         for (var i = 0; i < plats.length; i++) {
           var p = plats[i]; if (p.broken) continue;
-          if (y0 + R <= p.y && ball.y + R >= p.y && onPlat(p, ball.x)) {
+          // Landung, sobald der fallende Ball mit mehr als der Hälfte über der Plattenoberkante ist (auch wenn er von unten halb hineinragt)
+          if (y0 <= p.y + LAND_TOL && ball.y + R >= p.y && onPlat(p, ball.x)) {
             ball.y = p.y - R; ball.vy = 0; ball.on = p; ball.sqT = SQUASH;
             if (p.frag) { p.broken = true; p.crack = makeCrack(p); for (var k = 0; k < 8; k++) sparks.push({ x: ball.x + rnd(-10, 10), y: p.y, vx: rnd(-60, 60), vy: rnd(-120, -40), l: rnd(0.3, 0.5), a: 0 }); }
             break;
@@ -228,7 +229,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
       plats: plats.map(function (p) { return { n: p.n, y: p.y, x0: p.x0, w: p.w, mv: p.mv, frag: p.frag, broken: p.broken }; }) }; },
     hold: function (d) { dirs = d ? [{ id: "t", d: d }] : []; },
     start: function () { if (state === "intro") start(); },
-    step: function (n) { for (var i = 0; i < n; i++) step(DT); }
+    step: function (n) { for (var i = 0; i < n; i++) step(DT); },
+    _plats: function () { return plats; }
   };
 })();
 </script>
