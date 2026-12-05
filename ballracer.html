@@ -81,7 +81,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   var ACC = 86, VMAX = 93;           // Karten-px/s² bzw. /s
   var CAM_T = 0.14, FALL_T = 0.2, DARK_T = 0.37, BACK_T = 0.6, DT = 1 / 240;
   // Banden an der Außenseite der drei Haarnadelkurven (Bogenlänge ab Startlinie, Karten-px)
-  var RAILS = [[94.3, 140.8], [297.6, 354.6], [474.8, 567.1]];
+  var RAILS = [[57.5, 140.8], [297.6, 354.6], [474.8, 572.6]];
   var RAIL_E = 0.5, RAIL_MU = 0.06, RAIL_W = 1.45;
   function onRail(s) { for (var i = 0; i < RAILS.length; i++) if (s >= RAILS[i][0] && s <= RAILS[i][1]) return true; return false; }
   var JOY = { x: 195, y: 711, r: 100, knob: 31, max: 70 };
