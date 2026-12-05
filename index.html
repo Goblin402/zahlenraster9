@@ -91,6 +91,7 @@ h1{font-size:28px;margin:8px 0 20px}
   <a href="orbita.html" data-g="orbita">Orbita<small>Tippen wechselt die Umlaufbahn, Hindernissen ausweichen</small></a>
   <a href="telephone.html" data-g="telephone">Telephone<small>Ziffern der Reihe nach tippen, bevor sie wegrutschen</small></a>
   <a href="bloopy.html" data-g="bloopy">Bloopy<small>Ball hüpft nach oben, links/rechts halten zum Lenken</small></a>
+  <a href="ballracer.html" data-g="ballracer">Ballracer<small>Ball mit Joystick 2 Runden über die Strecke, beste Runde zählt</small></a>
   </div>
   <div class="sec" id="sec-own" hidden>
     <h2 style="--c:#9b8cff">Memory</h2>
@@ -158,7 +159,7 @@ h1{font-size:28px;margin:8px 0 20px}
   document.getElementById("home").addEventListener("click", function (e) { e.preventDefault(); close(); });
 
   // Highscores aus einem Code übernehmen. Zeiten (Zahlenraster, Dice Roll, React, Time's Up): kleiner ist besser, sonst größer.
-  var LOWER = /^(kenneysrace-best|quickmaths-best|e-ampel-best|siebensek-best|zahlenfolge-best|speedgolf-best|zr-best|zr2-best|zr9-best|dr-total-|dr-avg-|react-best|timesup-best|zrz-best)/;
+  var LOWER = /^(ballracer-best|kenneysrace-best|quickmaths-best|e-ampel-best|siebensek-best|zahlenfolge-best|speedgolf-best|zr-best|zr2-best|zr9-best|dr-total-|dr-avg-|react-best|timesup-best|zrz-best)/;
   var imp = document.getElementById("imp"), impCode = document.getElementById("imp-code"), impMsg = document.getElementById("imp-msg");
   document.getElementById("imp-open").addEventListener("click", function () { impCode.value = ""; impMsg.textContent = ""; imp.hidden = false; });
   document.getElementById("imp-close").addEventListener("click", function () { imp.hidden = true; });

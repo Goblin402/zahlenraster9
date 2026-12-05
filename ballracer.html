@@ -1,0 +1,282 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>
+/* Zoomen verhindern: Pinch-Gesten (Safari), Zwei-Finger-Bewegungen und Doppeltipp */
+(function () {
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();
+</script>
+<style>html, body, body * { touch-action: none !important; overscroll-behavior: none; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }</style>
+<title>Ballracer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
+<style>
+/* Ballracer: Ball mit dem Joystick 2 Runden über die Strecke steuern, die beste Rundenzeit zählt.
+   Aus zwei Bildschirmaufnahmen vermessen (Minikarte = feste Weltkarte, 1 Karten-px = 3,7 Bildschirm-px):
+   Strecke = Mittellinie der Minikarte, Breite 25,6 Karten-px (95 px). Ball r 7 px.
+   Fahrmodell: a = 86·Joystick − 86·(v/93)³ (Karten-px/s²) → max 93 Karten-px/s (344 px/s).
+   Joystick: Basis 195/711, Knopf bis 70 px. Kamera nordausgerichtet, folgt mit 0,26 s Verzögerung, Ball ruht bei 195/454.
+   Runter von der Strecke (Mitte über den Rand): 0,2 s Fallen, 0,37 s dunkel, zurück an die Stelle von 0,6 s davor, Stillstand. */
+:root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; position: relative; background: #7f2bb7; color: #fff; font-family: var(--font); font-weight: 800;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: center; z-index: 6; }
+.bar button, .best { background: rgba(40, 10, 70, 0.6); color: #fff; border: 0; border-radius: 999px; padding: 0.5em 0.95em; font: inherit; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
+.bar button { cursor: pointer; }
+.bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hud { position: absolute; left: calc(20 / 390 * 100%); top: calc(190 / 844 * 100%); z-index: 3; pointer-events: none; }
+.hud .rd { display: inline-block; background: #20324a; color: #fff; font-size: calc(9.5 / 390 * 100vw); letter-spacing: 0.08em; padding: 0.35em 0.8em; border-radius: 6px; margin-left: calc(10 / 390 * 100vw); }
+.hud .tm { font-size: calc(40 / 390 * 100vw); line-height: 1.05; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.18); }
+.intro { position: absolute; inset: 0; z-index: 4; background: rgba(20, 8, 32, 0.72); }
+.intro[hidden] { display: none; }
+.intro p { position: absolute; left: 0; right: 0; top: calc(420 / 844 * 100%); transform: translateY(-50%); margin: 0; text-align: center; font-size: calc(20 / 390 * 100vw); line-height: 1.12; }
+.result { position: absolute; inset: 0; z-index: 7; background: rgba(16, 6, 26, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.result[hidden], .rec[hidden] { display: none; }
+.lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
+.pts { font-size: min(13vw, 56px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.laps { font-size: 13px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.rec { color: #ffd34d; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.result button { margin-top: 10px; background: #1f8a6a; color: #fff; border: 2px solid #49e0b4; border-radius: 12px; padding: 0.65em 1.6em; font: inherit; font-size: 17px; cursor: pointer; }
+.result button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<canvas id="cv"></canvas>
+<div class="bar">
+  <button id="reset" type="button">&#8635; Reset</button>
+  <div class="best" id="best"><b>Best</b>--</div>
+</div>
+<div class="hud"><span class="rd" id="rd">RUNDE 1/2</span><div class="tm" id="tm">00:00</div></div>
+<div class="intro" id="intro"><p>2 Runden:<br>Deine Bestzeit<br>zählt.</p></div>
+<div class="result" id="result" hidden>
+  <div class="lbl">Dein Ergebnis</div>
+  <div class="pts" id="pts">0.00s</div>
+  <div class="laps" id="laps"></div>
+  <div class="rec" id="rec" hidden>Neuer Rekord</div>
+  <button id="ok" type="button">&#10003; OKAY</button>
+</div>
+<script>
+(function () {
+  // Mittellinie der Minikarte (Karten-px), ab Startlinie in Fahrtrichtung, gleichmäßig 400 Punkte
+  var MAP = [[136.1,90.47],[137.34,89.47],[138.56,88.44],[139.76,87.39],[140.95,86.32],[142.12,85.24],[143.28,84.14],[144.43,83.03],[145.57,81.92],[146.69,80.79],[147.82,79.65],[148.94,78.51],[150.05,77.37],[151.16,76.22],[152.27,75.08],[153.38,73.93],[154.5,72.79],[155.62,71.65],[156.74,70.52],[157.87,69.39],[159.01,68.27],[160.16,67.16],[161.32,66.07],[162.49,64.98],[163.68,63.92],[164.89,62.87],[166.11,61.85],[167.35,60.85],[168.62,59.87],[169.9,58.92],[171.2,58.0],[172.52,57.1],[173.86,56.24],[175.22,55.4],[176.6,54.6],[178.0,53.83],[179.42,53.09],[180.85,52.39],[182.3,51.72],[183.76,51.09],[185.25,50.49],[186.74,49.94],[188.25,49.41],[189.77,48.93],[191.31,48.49],[192.85,48.09],[194.4,47.72],[195.97,47.39],[197.54,47.1],[199.11,46.85],[200.69,46.64],[202.28,46.47],[203.87,46.33],[205.46,46.23],[207.06,46.19],[208.66,46.2],[210.25,46.28],[211.84,46.44],[213.42,46.67],[214.98,47.01],[216.51,47.44],[218.01,47.99],[219.45,48.67],[220.83,49.48],[222.12,50.41],[223.33,51.46],[224.46,52.59],[225.49,53.81],[226.44,55.09],[227.29,56.44],[228.07,57.83],[228.75,59.28],[229.34,60.76],[229.85,62.27],[230.26,63.81],[230.57,65.38],[230.77,66.96],[230.87,68.56],[230.86,70.15],[230.74,71.74],[230.51,73.32],[230.19,74.89],[229.77,76.43],[229.27,77.94],[228.69,79.43],[228.05,80.89],[227.34,82.32],[226.57,83.72],[225.75,85.08],[224.88,86.43],[223.98,87.74],[223.04,89.03],[222.06,90.3],[221.06,91.54],[220.03,92.76],[218.98,93.96],[217.91,95.14],[216.82,96.31],[215.71,97.46],[214.59,98.6],[213.46,99.72],[212.32,100.84],[211.17,101.94],[210.01,103.04],[208.84,104.13],[207.66,105.21],[206.48,106.28],[205.29,107.34],[204.1,108.4],[202.9,109.46],[201.69,110.5],[200.48,111.54],[199.27,112.58],[198.05,113.61],[196.83,114.64],[195.61,115.67],[194.38,116.69],[193.16,117.71],[191.93,118.73],[190.7,119.75],[189.48,120.78],[188.25,121.8],[187.03,122.82],[185.8,123.85],[184.58,124.87],[183.36,125.91],[182.15,126.94],[180.94,127.98],[179.73,129.02],[178.53,130.07],[177.33,131.13],[176.14,132.19],[174.95,133.26],[173.78,134.35],[172.62,135.44],[171.48,136.56],[170.35,137.69],[169.25,138.84],[168.17,140.02],[167.12,141.22],[166.11,142.46],[165.14,143.72],[164.22,145.03],[163.34,146.36],[162.53,147.73],[161.78,149.14],[161.1,150.59],[160.49,152.06],[159.94,153.56],[159.44,155.08],[158.99,156.61],[158.58,158.15],[158.19,159.7],[157.82,161.25],[157.47,162.81],[157.12,164.37],[156.77,165.92],[156.4,167.48],[156.03,169.03],[155.64,170.58],[155.25,172.13],[154.85,173.67],[154.44,175.21],[154.01,176.75],[153.59,178.29],[153.15,179.83],[152.71,181.36],[152.27,182.89],[151.82,184.43],[151.36,185.95],[150.9,187.48],[150.44,189.01],[149.96,190.53],[149.49,192.06],[149.0,193.58],[148.52,195.1],[148.02,196.62],[147.53,198.13],[147.02,199.65],[146.51,201.16],[145.99,202.67],[145.46,204.18],[144.92,205.68],[144.36,207.17],[143.77,208.66],[143.16,210.13],[142.52,211.59],[141.85,213.04],[141.13,214.47],[140.38,215.88],[139.58,217.26],[138.74,218.61],[137.84,219.94],[136.89,221.22],[135.88,222.45],[134.79,223.61],[133.61,224.69],[132.35,225.67],[131.0,226.52],[129.57,227.23],[128.09,227.81],[126.55,228.25],[124.99,228.57],[123.41,228.77],[121.81,228.86],[120.22,228.85],[118.62,228.72],[117.05,228.49],[115.49,228.15],[113.95,227.71],[112.45,227.17],[110.99,226.52],[109.58,225.78],[108.23,224.93],[106.95,223.98],[105.75,222.93],[104.63,221.78],[103.61,220.55],[102.69,219.26],[101.85,217.9],[101.08,216.5],[100.4,215.06],[99.77,213.59],[99.21,212.09],[98.69,210.58],[98.22,209.06],[97.78,207.52],[97.38,205.98],[96.99,204.43],[96.64,202.88],[96.31,201.31],[96.02,199.74],[95.76,198.17],[95.54,196.59],[95.36,195.0],[95.22,193.41],[95.14,191.82],[95.1,190.22],[95.12,188.62],[95.2,187.03],[95.34,185.44],[95.53,183.86],[95.77,182.28],[96.04,180.71],[96.35,179.14],[96.69,177.58],[97.04,176.02],[97.4,174.47],[97.77,172.91],[98.14,171.36],[98.5,169.81],[98.85,168.25],[99.18,166.69],[99.48,165.12],[99.74,163.54],[99.94,161.96],[100.09,160.37],[100.16,158.78],[100.13,157.18],[99.99,155.59],[99.72,154.02],[99.3,152.48],[98.72,151.0],[97.99,149.58],[97.12,148.24],[96.15,146.97],[95.08,145.78],[93.94,144.67],[92.73,143.63],[91.47,142.66],[90.16,141.75],[88.81,140.89],[87.42,140.09],[86.01,139.35],[84.58,138.65],[83.12,138.0],[81.65,137.39],[80.16,136.82],[78.65,136.28],[77.14,135.77],[75.62,135.28],[74.09,134.82],[72.56,134.36],[71.03,133.91],[69.5,133.46],[67.97,133.0],[66.44,132.53],[64.92,132.05],[63.41,131.55],[61.9,131.04],[60.39,130.52],[58.88,129.98],[57.38,129.44],[55.89,128.88],[54.39,128.32],[52.9,127.76],[51.41,127.18],[49.92,126.6],[48.44,126.02],[46.96,125.41],[45.5,124.76],[44.07,124.06],[42.68,123.28],[41.34,122.41],[40.07,121.44],[38.9,120.36],[37.82,119.18],[36.84,117.92],[35.98,116.58],[35.23,115.17],[34.6,113.7],[34.08,112.19],[33.68,110.65],[33.38,109.08],[33.18,107.5],[33.06,105.91],[33.02,104.31],[33.06,102.72],[33.17,101.12],[33.34,99.54],[33.58,97.96],[33.87,96.39],[34.22,94.83],[34.64,93.29],[35.12,91.77],[35.67,90.27],[36.29,88.8],[36.98,87.36],[37.75,85.96],[38.59,84.61],[39.5,83.3],[40.49,82.04],[41.55,80.85],[42.67,79.71],[43.86,78.65],[45.1,77.64],[46.39,76.71],[47.74,75.85],[49.12,75.06],[50.55,74.34],[52.01,73.69],[53.5,73.13],[55.03,72.66],[56.58,72.28],[58.15,71.99],[59.73,71.8],[61.32,71.73],[62.92,71.76],[64.51,71.91],[66.09,72.15],[67.65,72.49],[69.18,72.92],[70.69,73.44],[72.17,74.04],[73.62,74.72],[75.03,75.47],[76.4,76.28],[77.73,77.17],[79.02,78.11],[80.26,79.1],[81.48,80.14],[82.66,81.22],[83.81,82.32],[84.95,83.44],[86.08,84.57],[87.19,85.71],[88.32,86.84],[89.45,87.97],[90.59,89.08],[91.75,90.18],[92.94,91.24],[94.16,92.27],[95.42,93.25],[96.72,94.18],[98.05,95.06],[99.42,95.88],[100.82,96.64],[102.26,97.34],[103.72,97.97],[105.22,98.53],[106.74,99.02],[108.28,99.42],[109.85,99.74],[111.43,99.96],[113.02,100.08],[114.61,100.09],[116.21,99.99],[117.79,99.78],[119.35,99.46],[120.89,99.05],[122.41,98.55],[123.9,97.98],[125.36,97.34],[126.79,96.63],[128.2,95.87],[129.57,95.06],[130.93,94.22],[132.25,93.33],[133.56,92.41],[134.84,91.45]];
+  var K = 7.0;                       // Bildschirm-px je Karten-px
+  var HALF = 12.8, BALL_R = 1.55;     // Karten-px
+  var ACC = 86, VMAX = 93;           // Karten-px/s² bzw. /s
+  var CAM_T = 0.14, FALL_T = 0.2, DARK_T = 0.37, BACK_T = 0.6, DT = 1 / 240;
+  var JOY = { x: 195, y: 711, r: 100, knob: 31, max: 70 };
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var Wd = 0, Hd = 0, S = 1, DPR = 1;
+  function resize() { DPR = Math.min(3, window.devicePixelRatio || 1); Wd = cv.clientWidth; Hd = cv.clientHeight; cv.width = Math.round(Wd * DPR); cv.height = Math.round(Hd * DPR); S = Wd / 390; }
+  window.addEventListener("resize", resize); resize();
+  var N = MAP.length, CUM = [0], LEN = 0;
+  for (var i = 0; i < N; i++) { var a = MAP[i], b = MAP[(i + 1) % N]; LEN += Math.hypot(b[0] - a[0], b[1] - a[1]); CUM.push(LEN); }
+  // nächster Punkt auf der Mittellinie: Abstand + Bogenlänge
+  function nearest(x, y, hint) {
+    var best = 1e9, bs = 0, from = 0, to = N;
+    if (hint != null) { from = Math.round(hint / LEN * N) - 30; to = from + 60; }
+    for (var k = from; k < to; k++) {
+      var i = ((k % N) + N) % N, a = MAP[i], b = MAP[(i + 1) % N];
+      var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
+      var px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(x - px, y - py);
+      if (d < best) { best = d; bs = CUM[i] + t * Math.sqrt(l2); }
+    }
+    return { d: best, s: bs };
+  }
+  var state = "intro", ball, cam, prog, lap, lapT, laps, hist, fallT, joy = null, best = 0, trail = [], raf = 0, last = 0, acc = 0;
+  try { best = parseFloat(localStorage.getItem("ballracer-best")) || 0; } catch (e) {}
+  function showBest() { $("best").innerHTML = "<b>Best</b>" + (best ? best.toFixed(2) + "s" : "--"); }
+  showBest();
+  function startPose() {
+    var a = MAP[0], b = MAP[2], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    return { x: a[0] - dx / l * 1.5, y: a[1] - dy / l * 1.5 };
+  }
+  function reset() {
+    var p = startPose();
+    ball = { x: p.x, y: p.y, vx: 0, vy: 0 }; cam = { x: p.x, y: p.y };
+    prog = nearest(p.x, p.y).s; if (prog > LEN / 2) prog -= LEN;
+    lap = 0; lapT = 0; laps = []; hist = []; fallT = -1; trail = []; state = "intro"; joy = null;
+    $("intro").hidden = false; $("result").hidden = true; hud();
+  }
+  function hud() { var s = Math.floor(lapT); $("tm").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2); $("rd").textContent = "RUNDE " + Math.min(2, lap + 1) + "/2"; }
+  function input() {
+    if (!joy) return [0, 0];
+    var dx = (joy.x - JOY.x * S) / S, dy = (joy.y - JOY.y * (Hd / 844)) / S, l = Math.hypot(dx, dy), m = Math.min(1, l / JOY.max);
+    return l > 0 ? [dx / l * m, dy / l * m] : [0, 0];
+  }
+  function step(dt) {
+    if (state !== "run") return;
+    lapT += dt;
+    if (fallT >= 0) { // fällt / dunkel
+      fallT += dt;
+      if (fallT < FALL_T) { ball.x += ball.vx * dt; ball.y += ball.vy * dt; }
+      if (fallT >= FALL_T + DARK_T) { // zurücksetzen
+        var target = hist.length ? hist[0] : null, now = lapT;
+        for (var k = hist.length - 1; k >= 0; k--) if (hist[k].t <= fallStart - BACK_T) { target = hist[k]; break; }
+        ball.x = target.x; ball.y = target.y; ball.vx = ball.vy = 0; prog = target.s; fallT = -1; trail = [];
+        cam.x = ball.x; cam.y = ball.y;
+      }
+      return;
+    }
+    var u = input(), sp = Math.hypot(ball.vx, ball.vy), drag = ACC * Math.pow(sp / VMAX, 3);
+    var ax = ACC * u[0] - (sp > 0 ? drag * ball.vx / sp : 0), ay = ACC * u[1] - (sp > 0 ? drag * ball.vy / sp : 0);
+    ball.vx += ax * dt; ball.vy += ay * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    var n = nearest(ball.x, ball.y, ((prog % LEN) + LEN) % LEN);
+    if (n.d > 40) n = nearest(ball.x, ball.y);
+    // Fortschritt (mit Rundenübergang)
+    var cur = ((prog % LEN) + LEN) % LEN, ds = n.s - cur; if (ds > LEN / 2) ds -= LEN; if (ds < -LEN / 2) ds += LEN;
+    var before = prog; prog += ds;
+    if (prog >= LEN * (lap + 1)) { // Startlinie vorwärts überquert
+      laps.push(lapT); lapT = 0; lap++;
+      if (lap >= 2) { finish(); return; }
+    }
+    hist.push({ t: lapTotal(), x: ball.x, y: ball.y, s: prog }); if (hist.length > 400) hist.shift();
+    if (n.d > HALF) { fallT = 0; fallStart = lapTotal(); }
+  }
+  var fallStart = 0;
+  function lapTotal() { var s = lapT; for (var i = 0; i < laps.length; i++) s += laps[i]; return s; }
+  function finish() {
+    state = "done"; var bl = Math.min.apply(null, laps);
+    var rec = !best || bl < best;
+    if (rec) { best = bl; try { localStorage.setItem("ballracer-best", best.toFixed(3)); } catch (e) {} showBest(); }
+    $("pts").textContent = bl.toFixed(2) + "s"; $("laps").textContent = "Runde 1: " + laps[0].toFixed(2) + "s · Runde 2: " + laps[1].toFixed(2) + "s";
+    $("rec").hidden = !rec; $("result").hidden = false;
+  }
+  // Zeichnen
+  function trackPath(ox, oy) { ctx.beginPath(); for (var i = 0; i <= N; i++) { var p = MAP[i % N]; i ? ctx.lineTo(p[0] * K + ox, p[1] * K + oy) : ctx.moveTo(p[0] * K + ox, p[1] * K + oy); } ctx.closePath(); }
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = "#7f2bb7"; ctx.fillRect(0, 0, Wd, Hd);
+    var ox = 195 * S - cam.x * K * S, oy = Hd * 454 / 844 - cam.y * K * S;
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * ox, DPR * oy);
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    // Seitenwand / Schatten
+    ctx.strokeStyle = "#715b25"; ctx.lineWidth = HALF * 2 * K; trackPath(0, 20); ctx.stroke();
+    // Oberfläche
+    ctx.strokeStyle = "#c99d2c"; ctx.lineWidth = HALF * 2 * K; trackPath(0, 0); ctx.stroke();
+    ctx.strokeStyle = "#e6bd42"; ctx.lineWidth = HALF * 2 * K - 10; trackPath(-1, -3); ctx.stroke();
+    ctx.strokeStyle = "#f2cb4d"; ctx.lineWidth = HALF * 2 * K - 34; trackPath(-2, -6); ctx.stroke();
+    // Startlinie
+    var a = MAP[0], b = MAP[1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l;
+    ctx.strokeStyle = "#9c2416"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo((a[0] + nx * HALF) * K, (a[1] + ny * HALF) * K); ctx.lineTo((a[0] - nx * HALF) * K, (a[1] - ny * HALF) * K); ctx.stroke();
+    ctx.fillStyle = "#d8332b"; [1, -1].forEach(function (sg) { ctx.beginPath(); ctx.arc((a[0] + sg * nx * HALF) * K, (a[1] + sg * ny * HALF) * K, 6, 0, Math.PI * 2); ctx.fill(); });
+    // Spur
+    trail.forEach(function (p) { var k = p.a / 0.5; if (k >= 1) return; ctx.fillStyle = "rgba(255," + Math.round(250 - 20 * k) + "," + Math.round(190 - 110 * k) + "," + (1 - k) * 0.95 + ")"; ctx.beginPath(); ctx.arc(p.x * K, p.y * K, BALL_R * K * 0.75 * (1 - k * 0.7), 0, Math.PI * 2); ctx.fill(); });
+    // Ball
+    var sc = 1, al = 1;
+    if (fallT >= 0) { var q = Math.min(1, fallT / FALL_T); sc = 1 - 0.5 * q; al = 1 - 0.6 * q; }
+    var bx = ball.x * K, by = ball.y * K, r = BALL_R * K * sc;
+    ctx.globalAlpha = al;
+    ctx.fillStyle = "#2a120a"; ctx.beginPath(); ctx.arc(bx, by, r + 1.6, 0, Math.PI * 2); ctx.fill();
+    var g = ctx.createRadialGradient(bx - r * 0.35, by - r * 0.4, r * 0.1, bx, by, r);
+    g.addColorStop(0, "#ff9a5a"); g.addColorStop(0.55, "#e2401c"); g.addColorStop(1, "#a8240e");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // Minikarte (1 Karten-px = 1/3 Bildschirm-px), oben rechts
+    var mx = 283.3 * S, my = Hd * 220 / 844, ms = S / 3;
+    ctx.save(); ctx.translate(mx, my); ctx.scale(ms, ms); ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(40,20,10,0.25)"; ctx.lineWidth = 25.6; ctx.beginPath(); MAP.forEach(function (p, i) { i ? ctx.lineTo(p[0], p[1] + 4) : ctx.moveTo(p[0], p[1] + 4); }); ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,244,214,0.62)"; ctx.beginPath(); MAP.forEach(function (p, i) { i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(MAP[0][0], MAP[0][1], 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#1a2433"; ctx.beginPath(); ctx.arc(ball.x, ball.y, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f5c22e"; ctx.beginPath(); ctx.arc(ball.x, ball.y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // Joystick
+    var jx = JOY.x * S, jy = Hd * JOY.y / 844, u = input();
+    ctx.fillStyle = "rgba(255,255,255,0.13)"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(jx, jy, JOY.r * S, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.62)"; ctx.beginPath(); ctx.arc(jx + u[0] * JOY.max * S, jy + u[1] * JOY.max * S, JOY.knob * S, 0, Math.PI * 2); ctx.fill();
+    // abgedunkelt beim Absturz
+    if (fallT >= FALL_T) { var dk = fallT - FALL_T, al2 = dk < 0.08 ? dk / 0.08 : dk > DARK_T - 0.08 ? (DARK_T - dk) / 0.08 : 1; ctx.fillStyle = "rgba(10,4,14," + 0.78 * Math.max(0, Math.min(1, al2)) + ")"; ctx.fillRect(0, 0, Wd, Hd); }
+  }
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt;
+    while (acc >= DT) { step(DT); acc -= DT; }
+    if (state === "run" && fallT < 0) { var k = 1 - Math.exp(-dt / CAM_T); cam.x += (ball.x - cam.x) * k; cam.y += (ball.y - cam.y) * k; }
+    if (state === "run" && fallT < 0) trail.push({ x: ball.x, y: ball.y, a: 0 });
+    trail.forEach(function (p) { p.a += dt; }); trail = trail.filter(function (p) { return p.a < 0.5; });
+    hud(); draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  var jid = null;
+  document.addEventListener("pointerdown", function (e) {
+    if (ui(e)) return; e.preventDefault();
+    if (state === "intro") { state = "run"; $("intro").hidden = true; }
+    jid = e.pointerId; joy = { x: e.clientX, y: e.clientY };
+  });
+  document.addEventListener("pointermove", function (e) { if (e.pointerId === jid && joy) { joy.x = e.clientX; joy.y = e.clientY; } });
+  function up(e) { if (e.pointerId === jid) { joy = null; jid = null; } }
+  document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  var keys = {};
+  function keyJoy() { var x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0); if (!x && !y) { if (jid === "k") { joy = null; jid = null; } return; } var l = Math.hypot(x, y); jid = "k"; joy = { x: JOY.x * S + x / l * JOY.max * S, y: Hd * JOY.y / 844 + y / l * JOY.max * S }; }
+  document.addEventListener("keydown", function (e) { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); if (state === "intro") { state = "run"; $("intro").hidden = true; } keys[e.key] = true; keyJoy(); });
+  document.addEventListener("keyup", function (e) { if (!/^Arrow/.test(e.key)) return; keys[e.key] = false; keyJoy(); });
+  document.addEventListener("touchstart", function (e) { if (!ui(e)) e.preventDefault(); }, { passive: false });
+  ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
+  function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
+  bindTap($("reset"), reset); bindTap($("ok"), reset);
+  reset(); last = performance.now(); raf = requestAnimationFrame(frame);
+  window.__br = {
+    get s() { return { state: state, x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, prog: prog, lap: lap, lapT: lapT, laps: laps.slice(), fall: fallT >= 0, len: LEN }; },
+    map: MAP, nearest: nearest,
+    setJoy: function (u) { if (state === "intro") { state = "run"; $("intro").hidden = true; } joy = u ? { x: JOY.x * S + u[0] * JOY.max * S, y: Hd * JOY.y / 844 + u[1] * JOY.max * S } : null; },
+    step: function (n) { for (var i = 0; i < n; i++) step(DT); }
+  };
+})();
+</script>
+<style>
+#trx{position:fixed;inset:0;z-index:99999;background:rgba(8,6,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center}
+#trx[hidden]{display:none}
+#trx, #trx *{touch-action:manipulation !important;-webkit-user-select:text;user-select:text}
+#trx h2{font:800 20px system-ui,-apple-system,sans-serif;margin:0}
+#trx p{margin:0;max-width:340px;opacity:.8;line-height:1.35}
+#trx textarea{width:min(340px,90vw);height:110px;border-radius:12px;border:1px solid #555;background:#1b1b1f;color:#eee;font:12px ui-monospace,monospace;padding:10px;resize:none}
+#trx .row{display:flex;gap:10px}
+#trx button{border:0;border-radius:12px;padding:12px 18px;font:800 16px system-ui,-apple-system,sans-serif;cursor:pointer;background:#3a3a3c;color:#fff}
+#trx button.main{background:#f5d55a;color:#111}
+#trx button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="trx" hidden role="dialog" aria-modal="true" aria-labelledby="trx-h">
+  <h2 id="trx-h">Highscores übertragen</h2>
+  <p>Kopiere den Code und füge ihn in der Trainer-App unter „Highscores übertragen“ ein.</p>
+  <textarea id="trx-code" readonly aria-label="Übertragungscode"></textarea>
+  <div class="row"><button class="main" id="trx-copy" type="button">Kopieren</button><button id="trx-close" type="button">Schließen</button></div>
+</div>
+<script>
+/* Highscores übertragen: "Best" lange drücken (0,6 s) zeigt einen Code mit allen gespeicherten Werten dieser App. */
+(function () {
+  var best = document.getElementById("best"), box = document.getElementById("trx");
+  if (!best || !box) return;
+  var code = document.getElementById("trx-code"), copyBtn = document.getElementById("trx-copy"), timer = 0;
+  function makeCode() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); data[k] = localStorage.getItem(k); } } catch (e) {}
+    return "TR1:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function show() { code.value = makeCode(); copyBtn.textContent = "Kopieren"; box.hidden = false; }
+  best.addEventListener("pointerdown", function () { clearTimeout(timer); timer = setTimeout(show, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { best.addEventListener(t, function () { clearTimeout(timer); }); });
+  ["pointerdown", "pointerup", "click", "touchstart", "touchend"].forEach(function (t) {
+    box.addEventListener(t, function (e) { e.stopPropagation(); });
+  });
+  copyBtn.addEventListener("click", function () {
+    function done() { copyBtn.textContent = "Kopiert ✓"; }
+    try { navigator.clipboard.writeText(code.value).then(done, function () { code.select(); document.execCommand("copy"); done(); }); }
+    catch (e) { code.select(); try { document.execCommand("copy"); done(); } catch (e2) {} }
+  });
+  document.getElementById("trx-close").addEventListener("click", function () { box.hidden = true; });
+})();
+</script>
+
+</body></html>
