@@ -1,0 +1,331 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>
+/* Zoomen verhindern: Pinch-Gesten (Safari), Zwei-Finger-Bewegungen und Doppeltipp */
+(function () {
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();
+</script>
+<style>html, body, body * { touch-action: none !important; overscroll-behavior: none; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }</style>
+<title>Ninja Chop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
+<style>
+/* Ninja Chop: links/rechts tippen = Ninja springt auf die Seite und hackt das unterste Bambusstück ab.
+   Danach rutscht der Stamm ein Stück nach; hängt am neuen untersten Stück ein Ast auf deiner Seite, ist es vorbei.
+   Aus der Bildschirmaufnahme (3 Läufe, 60 fps) vermessen, Einheiten = Bildschirm-px bei 390 Breite:
+   Stamm 46 breit, Stück 55 hoch, Ast 91 lang. Ninja-Mitte 70 neben der Stammmitte. Boden 114 über dem unteren Rand.
+   Zeitleiste (Breite = 100 %): leert sich mit (57,5 + 4,5 · Punkte) / 568 pro Sekunde, jeder Hieb füllt (111 − 0,2 · Punkte) / 568 auf.
+   Unter 48 % wird sie orange und blinkt. Läuft vom ersten Tipp an (der erste Tipp hackt schon).
+   Äste: anfangs ~60 % der Stücke, später ~75 %, gleiche Seite hintereinander wird mit der Zeit häufiger. */
+:root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; position: relative; background: #51837f; color: #fff; font-family: var(--font); font-weight: 800;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: center; z-index: 6; }
+.bar button, .best { background: rgba(10, 40, 40, 0.55); color: #fff; border: 0; border-radius: 999px; padding: 0.5em 0.95em; font: inherit; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
+.bar button { cursor: pointer; }
+.bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.tb { position: absolute; left: calc(98 / 390 * 100vw); width: calc(194 / 390 * 100vw); top: calc(218 / 844 * 100%); height: calc(32 / 390 * 100vw); box-sizing: border-box;
+  border: calc(2 / 390 * 100vw) solid #f3ffff; border-radius: 999px; background: rgba(20, 40, 40, 0.45); overflow: hidden; z-index: 2; pointer-events: none; }
+.tb i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #4cae48; border-radius: 999px; }
+.tb.low i { background: #ffb708; }
+.tb.blink i { opacity: 0; }
+.score { position: absolute; left: 0; right: 0; top: calc(287 / 844 * 100%); transform: translateY(-50%); text-align: center; font-size: calc(52 / 390 * 100vw); line-height: 1;
+  font-variant-numeric: tabular-nums; z-index: 2; pointer-events: none; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
+.intro { position: absolute; inset: 0; z-index: 4; background: rgba(14, 20, 16, 0.72); }
+.intro[hidden] { display: none; }
+.intro p { position: absolute; left: 0; right: 0; top: calc(470 / 844 * 100%); transform: translateY(-50%); margin: 0; text-align: center; font-size: calc(21 / 390 * 100vw); line-height: 1.12; }
+.intro i { position: absolute; top: calc(760 / 844 * 100%); width: calc(64 / 390 * 100vw); height: calc(64 / 390 * 100vw); border-radius: 50%; transform: translate(-50%, -50%); }
+.intro i.l { left: 22%; background: rgba(255, 255, 255, 0.18); animation: hl 1.6s ease-in-out infinite; }
+.intro i.r { left: 78%; background: #fff; animation: hr 1.6s ease-in-out infinite; }
+@keyframes hl { 0%, 45% { background: rgba(255, 255, 255, 0.18); } 50%, 95% { background: #fff; } 100% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes hr { 0%, 45% { background: #fff; } 50%, 95% { background: rgba(255, 255, 255, 0.18); } 100% { background: #fff; } }
+.result { position: absolute; inset: 0; z-index: 7; background: rgba(12, 20, 14, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.result[hidden], .rec[hidden] { display: none; }
+.lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
+.pts { font-size: min(13vw, 56px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.rec { color: #ffd34d; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.result button { margin-top: 10px; background: #2f8a3a; color: #fff; border: 2px solid #7fe08a; border-radius: 12px; padding: 0.65em 1.6em; font: inherit; font-size: 17px; cursor: pointer; }
+.result button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<canvas id="cv"></canvas>
+<div class="bar">
+  <button id="reset" type="button">&#8635; Reset</button>
+  <div class="best" id="best"><b>Best</b>--</div>
+</div>
+<div class="tb" id="tb"><i id="tf"></i></div>
+<div class="score" id="score">0</div>
+<div class="intro" id="intro"><p>Links oder rechts<br>tippen!</p><i class="l"></i><i class="r"></i></div>
+<div class="result" id="result" hidden>
+  <div class="lbl">Dein Ergebnis</div>
+  <div class="pts" id="pts">0 Pts</div>
+  <div class="rec" id="rec" hidden>Neuer Rekord</div>
+  <button id="ok" type="button">&#10003; OKAY</button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  // Pixelraster: 1 Kunst-Pixel = P Bildschirm-px (bei 390 Breite); ein Stammstück = 28 Kunst-Pixel = 55 px
+  var P = 55 / 28, SEG = 28, TRW = 23, BR_LEN = 46, NX = 36, GROUND = 114;
+  var FULLW = 568, LOW = 0.48;
+  function drain(s) { return (57.5 + 4.5 * s) / FULLW; }
+  function refill(s) { return Math.max(0.1, (111 - 0.2 * s) / FULLW); }
+  var Wd = 0, Hd = 0, S = 1, VH = 844, DPR = 1, AW = 0, AH = 0, GY = 0, TX0 = 0;
+  var art = document.createElement("canvas"), ac = art.getContext("2d");
+  var ncv = document.createElement("canvas"), nc = ncv.getContext("2d"), NS = 1.25; ncv.width = 64; ncv.height = 80;
+  var bg = document.createElement("canvas"), bc = bg.getContext("2d");
+  function resize() {
+    DPR = Math.min(3, window.devicePixelRatio || 1); Wd = cv.clientWidth; Hd = cv.clientHeight; cv.width = Math.round(Wd * DPR); cv.height = Math.round(Hd * DPR);
+    S = Wd / 390; VH = Hd / S; AW = Math.ceil(390 / P); AH = Math.ceil(VH / P);
+    art.width = AW; art.height = AH; bg.width = AW; bg.height = AH;
+    GY = Math.round((VH - GROUND) / P); TX0 = Math.round(195 / P - TRW / 2);
+    drawBg();
+  }
+  // ---------- Hintergrund (Pixel-Art, einmal gezeichnet) ----------
+  function rgb(c) { return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; }
+  function mix(a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
+  function drawBg() {
+    var c = bc; c.clearRect(0, 0, AW, AH);
+    // Himmel: Abstand zum Boden in px -> Farbe (gebändert)
+    var SKY = [[470, [81, 131, 130]], [400, [104, 146, 131]], [345, [150, 166, 126]], [300, [205, 173, 114]], [250, [239, 186, 108]], [200, [249, 193, 111]]];
+    for (var y = 0; y < GY; y++) {
+      var dg = (GY - y) * P, col = SKY[0][1];
+      for (var k = 1; k < SKY.length; k++) if (dg < SKY[k - 1][0]) { var t = (SKY[k - 1][0] - dg) / (SKY[k - 1][0] - SKY[k][0]); col = mix(SKY[k - 1][1], SKY[k][1], Math.min(1, Math.round(t * 4) / 4)); }
+      c.fillStyle = rgb(col); c.fillRect(0, y, AW, 1);
+    }
+    // Wolkenstreifen
+    c.fillStyle = "rgba(170,196,170,0.45)";
+    [[0, 420, 120, 3], [60, 404, 140, 2], [120, 356, 90, 2], [10, 330, 70, 2], [150, 318, 60, 2]].forEach(function (s) { c.fillRect(Math.round(s[0] / P), GY - Math.round(s[1] / P), Math.round(s[2] / P), s[3]); });
+    // Sonne
+    var scx = 59 / P, scy = GY - 455 / P, sr = 52 / P; c.fillStyle = "rgb(253,218,160)";
+    for (var yy = -Math.ceil(sr); yy <= Math.ceil(sr); yy++) { var hw = Math.floor(Math.sqrt(Math.max(0, sr * sr - yy * yy))); c.fillRect(Math.round(scx - hw), Math.round(scy + yy), hw * 2 + 1, 1); }
+    // Hügel-Ebenen: Höhe über dem Boden (px) als Funktion von x
+    function layer(base, peaks, wob, col, col2) {
+      for (var x = 0; x < AW; x++) {
+        var X = x * P, h = base + wob[0] * Math.sin(X * wob[1] + wob[2]) + wob[3] * Math.sin(X * wob[4] + wob[5]);
+        peaks.forEach(function (p) { h = Math.max(h, p[1] - Math.abs(X - p[0]) * p[2]); });
+        var top = GY - Math.round(h / P); c.fillStyle = rgb(col); c.fillRect(x, top, 1, GY - top);
+        if (col2) { c.fillStyle = rgb(col2); c.fillRect(x, top + 3, 1, GY - top - 3); }
+      }
+    }
+    layer(205, [[300, 300, 0.9], [120, 250, 1.1]], [10, 0.05, 1, 6, 0.13, 2], [133, 161, 95], null);
+    layer(150, [[40, 250, 0.75], [250, 225, 1.0], [380, 210, 0.9]], [12, 0.04, 2, 5, 0.11, 0], [104, 147, 86], [96, 140, 82]);
+    layer(95, [[150, 170, 0.8], [330, 150, 0.7]], [14, 0.035, 0.5, 6, 0.09, 1.3], [68, 118, 73], [60, 108, 68]);
+    layer(45, [[60, 95, 0.6], [270, 80, 0.5]], [10, 0.05, 2.2, 5, 0.15, 0.7], [48, 87, 54], [42, 78, 48]);
+    // Torii
+    var tl = Math.round(283 / P), tr = Math.round(356 / P), tt = GY - Math.round(74 / P);
+    c.fillStyle = "rgb(196,72,48)";
+    c.fillRect(tl + 4, tt + 4, 3, GY - tt - 4); c.fillRect(tr - 7, tt + 4, 3, GY - tt - 4); c.fillRect(tl, tt + 9, tr - tl, 2);
+    c.fillStyle = "rgb(150,48,32)"; c.fillRect(tl - 3, tt + 2, tr - tl + 6, 3); c.fillStyle = "rgb(40,30,30)"; c.fillRect(tl - 4, tt, tr - tl + 8, 2);
+    // Büsche vorne
+    layer(14, [], [6, 0.09, 0.3, 4, 0.21, 1.1], [36, 54, 21], null);
+    // Boden
+    for (var gy = GY; gy < AH; gy++) {
+      var d = gy - GY, gc = d < 2 ? [83, 87, 17] : (d % 9 < 4 ? [96, 99, 16] : (d % 9 < 6 ? [103, 104, 21] : [82, 86, 14]));
+      if (gy > AH - 8) gc = [62, 70, 17];
+      c.fillStyle = rgb(gc); c.fillRect(0, gy, AW, 1);
+    }
+    c.fillStyle = "rgba(60,66,10,0.6)";
+    for (var i = 0; i < 70; i++) { var rx = (i * 53) % AW, ry = GY + 3 + ((i * 29) % Math.max(1, AH - GY - 6)); c.fillRect(rx, ry, 2, 1); }
+  }
+  // ---------- Bambus ----------
+  var STRIPES = ["#5f7104", "#788d04", "#98ad04", "#adc109", "#c3d43a", "#adc109", "#98ad04", "#8aa004", "#788d04", "#6a7f03", "#5f7104"];
+  function drawSeg(c, x0, y0, br, noRing) {
+    // Körper in senkrechten Streifen
+    for (var i = 0; i < TRW; i++) { c.fillStyle = STRIPES[Math.floor(i / TRW * STRIPES.length)]; c.fillRect(x0 + i, y0, 1, SEG); }
+    // leichte Struktur
+    c.fillStyle = "rgba(60,70,0,0.25)"; for (var k = 0; k < 6; k++) c.fillRect(x0 + 3 + (k * 7) % (TRW - 6), y0 + 5 + (k * 9) % (SEG - 10), 1, 3);
+    if (!noRing) { c.fillStyle = "#272a01"; c.fillRect(x0 - 1, y0, TRW + 2, 2); c.fillStyle = "#57710a"; c.fillRect(x0 - 1, y0 + 2, TRW + 2, 1); }
+    if (br) drawBranch(c, x0, y0, br);
+  }
+  function drawBranch(c, x0, y0, d) {
+    var my = y0 + 14, sx = d < 0 ? x0 : x0 + TRW, dir = d;
+    function px(x, y, w, h, col) { c.fillStyle = col; if (dir > 0) c.fillRect(sx + x, y, w, h); else c.fillRect(sx - x - w, y, w, h); }
+    // Zweig (leicht ansteigend)
+    for (var x = 0; x < BR_LEN - 6; x++) { var yo = -Math.floor(x / 14); px(x, my + yo - 1, 1, 3, "#3c3a05"); px(x, my + yo, 1, 1, "#8a9a0c"); }
+    // Knoten am Zweig
+    px(12, my - 2, 2, 4, "#2f2d03"); px(26, my - 3, 2, 4, "#2f2d03");
+    // Blätter: Linsen
+    function leaf(lx, ly, len, up) {
+      for (var i = 0; i < len; i++) { var t = i / (len - 1), w = Math.round(Math.sin(Math.PI * t) * 2.4) + 1, yy = ly + (up ? -Math.round(t * 4) : Math.round(t * 3));
+        px(lx + i, yy - w, 1, w * 2 + 1, "#3d4a00"); if (w > 1) { px(lx + i, yy - w + 1, 1, w * 2 - 1, "#acc304"); px(lx + i, yy - w + 1, 1, 1, "#d6e86a"); } }
+    }
+    leaf(BR_LEN - 22, my - 5, 18, true); leaf(BR_LEN - 20, my + 2, 19, false); leaf(14, my - 5, 12, true);
+  }
+  // ---------- Ninja (Pixel-Figur, schaut nach links; auf der linken Seite gespiegelt) ----------
+  function R(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+  function ninja(c, pose) {
+    var K = "#14141e", N = "#25305a", D = "#1a2042", SK = "#f0bf96", W = "#f2f2f2", RD = "#c62a2a", G = "#dfe2ea", G2 = "#9aa0b0", BN = "#6e4220", Y = "#d8b030";
+    if (pose === 0) { // stehen, Schwert senkrecht
+      R(c, -7, -4, 6, 4, K); R(c, 2, -4, 6, 4, K);
+      R(c, -6, -14, 5, 10, N); R(c, 2, -14, 5, 10, N); R(c, -1, -14, 3, 4, D);
+      R(c, -7, -17, 14, 3, RD); R(c, -7, -28, 14, 11, N); R(c, 3, -28, 4, 11, D);
+      R(c, -11, -25, 6, 5, N); R(c, -12, -22, 4, 4, SK);
+      R(c, -6, -38, 12, 10, N); R(c, -6, -35, 7, 6, SK); R(c, -5, -33, 1, 2, K); R(c, -2, -33, 1, 2, K);
+      R(c, -6, -36, 12, 2, W); R(c, 6, -36, 4, 1, W); R(c, 8, -35, 3, 1, W);
+      R(c, -11, -26, 2, 4, BN); R(c, -13, -27, 6, 1, Y); R(c, -11, -52, 2, 25, G); R(c, -10, -52, 1, 25, G2);
+    } else if (pose === 1) { // Hieb: Ausfallschritt, Klinge waagrecht zum Stamm
+      R(c, -11, -4, 6, 4, K); R(c, 4, -4, 6, 4, K);
+      R(c, -10, -11, 5, 7, N); R(c, 4, -12, 5, 8, N); R(c, -6, -13, 12, 3, N);
+      R(c, -6, -16, 13, 3, RD); R(c, -6, -26, 13, 10, N); R(c, 3, -26, 4, 10, D);
+      R(c, -12, -22, 7, 4, N); R(c, -14, -21, 3, 3, SK);
+      R(c, -5, -35, 12, 9, N); R(c, -5, -32, 7, 6, SK); R(c, -4, -30, 1, 2, K); R(c, -1, -30, 1, 2, K);
+      R(c, -5, -33, 12, 2, W); R(c, 7, -33, 4, 1, W); R(c, 9, -32, 3, 1, W);
+      R(c, -17, -21, 3, 2, BN); R(c, -18, -23, 1, 6, Y); R(c, -36, -21, 18, 2, G); R(c, -36, -20, 18, 1, G2);
+      // Schnitt-Sichel
+      c.fillStyle = "rgba(255,255,255,0.9)";
+      for (var i = 0; i < 9; i++) { var a = -1.2 + i * 0.3, x = -30 + Math.cos(a) * 7, y = -20 + Math.sin(a) * 9; c.fillRect(Math.round(x), Math.round(y), 2, 2); }
+    }
+  }
+  // ---------- Spielzustand ----------
+  var state = "intro", segs = [], nGen = 0, run = 0, lastWas = 0, side = 1, score = 0, fill = 1, best = 0;
+  var slashT = 0, dropT = 0, pieces = [], deadT = 0, finT = 0, blinkT = 0, raf = 0, last = 0;
+  var seed = (Date.now() % 2147483646) + 1; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  try { best = parseInt(localStorage.getItem("ninjachop-best"), 10) || 0; } catch (e) {}
+  function showBest() { $("best").innerHTML = "<b>Best</b>" + (best > 0 ? best : "--"); }
+  function genSeg() {
+    var n = nGen++, v = 0;
+    if (n >= 2) {
+      var pB = Math.min(0.78, 0.58 + 0.0025 * n), pSame = Math.min(0.8, 0.3 + 0.0065 * n);
+      if (rnd() < pB) { v = lastWas ? (rnd() < pSame && run < 4 ? lastWas : -lastWas) : (rnd() < 0.5 ? -1 : 1); }
+    }
+    run = v && v === lastWas ? run + 1 : (v ? 1 : 0); lastWas = v; segs.push(v);
+  }
+  function fillTree() { while (segs.length < 40) genSeg(); }
+  function reset() {
+    cancelAnimationFrame(raf); state = "intro"; segs = []; nGen = 0; run = 0; lastWas = 0; side = 1; score = 0; fill = 1; slashT = 0; dropT = 0; pieces = []; deadT = 0; finT = 0;
+    fillTree(); $("intro").hidden = false; $("result").hidden = true; hud(); showBest(); last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function hud() {
+    $("score").textContent = score; $("tf").style.width = (Math.max(0, fill) * 100).toFixed(2) + "%";
+    var low = fill < LOW && state === "run"; $("tb").classList.toggle("low", low || (fill < LOW && state !== "intro"));
+    $("tb").classList.toggle("blink", low && (blinkT % 0.3) > 0.18);
+  }
+  function chop(d) {
+    if (state === "intro") { state = "run"; $("intro").hidden = true; }
+    if (state !== "run") return;
+    side = d; slashT = 0.11;
+    var gone = segs.shift(); fillTree();
+    pieces.push({ x: 0, y: 0, vx: -d * 520, vy: -140, a: 0, va: -d * 9, br: gone, t: 0 });
+    dropT = 0.06; score++;
+    fill = Math.min(1, fill + refill(score));
+    if (segs[0] === side) die();
+  }
+  function die() { state = "dying"; deadT = 0; }
+  function finish() {
+    state = "done";
+    var rec = score > best;
+    if (rec) { best = score; try { localStorage.setItem("ninjachop-best", String(best)); } catch (e) {} showBest(); }
+    $("rec").hidden = !rec; $("pts").textContent = score + " Pts"; $("result").hidden = false;
+  }
+  function step(dt) {
+    blinkT += dt;
+    if (slashT > 0) slashT -= dt; if (dropT > 0) dropT = Math.max(0, dropT - dt);
+    if (state === "run") { fill -= drain(score) * dt; if (fill <= 0) { fill = 0; die(); } }
+    if (state === "dying") { deadT += dt; if (deadT >= 0.6) finish(); }
+    pieces.forEach(function (p) { p.t += dt; p.vy += 1600 * dt; p.x += p.vx * dt; p.y += Math.min(p.vy, 900) * dt; if (p.y > 8) { p.y = 8; p.vy = 0; p.vx *= 0.9; } p.a += p.va * dt; });
+    pieces = pieces.filter(function (p) { return p.t < 0.45; });
+  }
+  function draw() {
+    var c = ac; c.imageSmoothingEnabled = false; c.clearRect(0, 0, AW, AH); c.drawImage(bg, 0, 0);
+    // Stamm von unten nach oben
+    var off = dropT > 0 ? -Math.round(SEG * (dropT / 0.06)) : 0;
+    for (var k = 0; k * SEG + off < GY + SEG && k < segs.length; k++) {
+      var y0 = GY - (k + 1) * SEG - off;
+      if (y0 > GY) continue;
+      drawSeg(c, TX0, y0, segs[k], false);
+    }
+    // abgehackte Stücke
+    pieces.forEach(function (p) {
+      c.save(); c.translate(TX0 + TRW / 2 + p.x / P, GY - SEG / 2 + p.y / P); c.rotate(p.a); c.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - 0.3) / 0.15);
+      drawSeg(c, -TRW / 2, -SEG / 2, p.br, false); c.restore();
+    });
+    // Ninja
+    var nx = Math.round(195 / P) + side * NX, ny = GY + Math.round(13 / P);
+    var dead = state === "dying" || state === "done", pose = dead ? 0 : (slashT > 0 ? 1 : 0);
+    nc.clearRect(0, 0, 64, 80); nc.save(); nc.translate(40, 70); ninja(nc, pose); nc.restore();
+    c.save(); c.translate(nx, ny); if (side < 0) c.scale(-1, 1);
+    if (dead) { var t = Math.min(1, deadT / 0.22); c.translate(Math.round(8 * t), 0); c.rotate(t * Math.PI / 2); }
+    c.scale(NS, NS); c.drawImage(ncv, -40, -70); c.restore();
+    // auf den Bildschirm
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
+    var sc = P * S * DPR; ctx.drawImage(art, 0, 0, AW, AH, 0, 0, AW * sc, AH * sc);
+  }
+  var DT = 1 / 240, acc = 0;
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt;
+    while (acc >= DT) { step(DT); acc -= DT; }
+    hud(); draw(); raf = requestAnimationFrame(frame);
+  }
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  document.addEventListener("pointerdown", function (e) { if (ui(e)) return; e.preventDefault(); chop(e.clientX < Wd / 2 ? -1 : 1); });
+  document.addEventListener("keydown", function (e) { if (e.repeat) return; var d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) { e.preventDefault(); chop(d); } });
+  document.addEventListener("touchstart", function (e) { if (!ui(e)) e.preventDefault(); }, { passive: false });
+  ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
+  function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
+  bindTap($("reset"), reset); bindTap($("ok"), reset);
+  window.addEventListener("resize", resize);
+  resize(); reset();
+  window.__nc = {
+    get s() { return { state: state, score: score, fill: fill, side: side, segs: segs.slice(0, 10) }; },
+    chop: chop, step: function (n) { for (var i = 0; i < n; i++) step(DT); }
+  };
+})();
+</script>
+<style>
+#trx{position:fixed;inset:0;z-index:99999;background:rgba(8,6,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center}
+#trx[hidden]{display:none}
+#trx, #trx *{touch-action:manipulation !important;-webkit-user-select:text;user-select:text}
+#trx h2{font:800 20px system-ui,-apple-system,sans-serif;margin:0}
+#trx p{margin:0;max-width:340px;opacity:.8;line-height:1.35}
+#trx textarea{width:min(340px,90vw);height:110px;border-radius:12px;border:1px solid #555;background:#1b1b1f;color:#eee;font:12px ui-monospace,monospace;padding:10px;resize:none}
+#trx .row{display:flex;gap:10px}
+#trx button{border:0;border-radius:12px;padding:12px 18px;font:800 16px system-ui,-apple-system,sans-serif;cursor:pointer;background:#3a3a3c;color:#fff}
+#trx button.main{background:#f5d55a;color:#111}
+#trx button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="trx" hidden role="dialog" aria-modal="true" aria-labelledby="trx-h">
+  <h2 id="trx-h">Highscores übertragen</h2>
+  <p>Kopiere den Code und füge ihn in der Trainer-App unter „Highscores übertragen“ ein.</p>
+  <textarea id="trx-code" readonly aria-label="Übertragungscode"></textarea>
+  <div class="row"><button class="main" id="trx-copy" type="button">Kopieren</button><button id="trx-close" type="button">Schließen</button></div>
+</div>
+<script>
+/* Highscores übertragen: "Best" lange drücken (0,6 s) zeigt einen Code mit allen gespeicherten Werten dieser App. */
+(function () {
+  var best = document.getElementById("best"), box = document.getElementById("trx");
+  if (!best || !box) return;
+  var code = document.getElementById("trx-code"), copyBtn = document.getElementById("trx-copy"), timer = 0;
+  function makeCode() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); data[k] = localStorage.getItem(k); } } catch (e) {}
+    return "TR1:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function show() { code.value = makeCode(); copyBtn.textContent = "Kopieren"; box.hidden = false; }
+  best.addEventListener("pointerdown", function () { clearTimeout(timer); timer = setTimeout(show, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { best.addEventListener(t, function () { clearTimeout(timer); }); });
+  ["pointerdown", "pointerup", "click", "touchstart", "touchend"].forEach(function (t) {
+    box.addEventListener(t, function (e) { e.stopPropagation(); });
+  });
+  copyBtn.addEventListener("click", function () {
+    function done() { copyBtn.textContent = "Kopiert ✓"; }
+    try { navigator.clipboard.writeText(code.value).then(done, function () { code.select(); document.execCommand("copy"); done(); }); }
+    catch (e) { code.select(); try { document.execCommand("copy"); done(); } catch (e2) {} }
+  });
+  document.getElementById("trx-close").addEventListener("click", function () { box.hidden = true; });
+})();
+</script>
+
+</body></html>
