@@ -21,10 +21,11 @@
 /* Doble: zwei Raumschiffe, je zwei Spuren. Tippe links / rechts = das jeweilige Schiff wechselt die Spur.
    Aus der Bildschirmaufnahme (60 fps) vermessen, Einheiten = Bildschirm-px bei 390 Breite:
    Spuren 51 / 141,5 | 245 / 336, Mittellinie 195. Blöcke 74 × 38, Edelsteine 19. Schiffe 155 über dem unteren Rand, schweben ±15.
-   Spurwechsel ~0,2 s (weich auslaufend). Blöcke erscheinen 344 über den Schiffen.
+   Spurwechsel ~0,2 s (weich auslaufend). Blöcke kommen von oben herein und werden zwischen 494 und 317 über den Schiffen sichtbar (Deckkraft ((y − y0) / 177)^1,3); geplant ist, wann sie 344 über den Schiffen sind.
    Tempo (t = Sekunden seit Start): 262 + 6,6 t bis t = 16, danach + 2,2 je s (max 420).
    Reihen-Abstand: 1,452 − 0,0467 t + 0,00082 t² Sekunden (min 0,79). ~12 % der Reihen haben einen Block pro Hälfte.
-   +1 je Block, der an einem Schiff vorbeizieht, +3 je Edelstein. Ein Treffer beendet den Lauf.
+   +1 je Block, der an einem Schiff vorbeizieht, +2 je Edelstein (am Punktestand im Video nachgeprüft). Ein Treffer beendet den Lauf.
+   Knopf oben links (ohne Schrift): Modus „Invertiert“ – Seiten von Anfang an vertauscht, kein Wechsel, eigener Highscore.
    Bei 48 Punkten: „Steuerung wechselt“ 3-2-1 (je 0,8 s), dann sind die Seiten vertauscht; währenddessen kurze Pause ohne neue Blöcke.
    Annahme (im Video nicht mehr zu sehen): alle weiteren 50 Punkte wechselt die Steuerung erneut. */
 :root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
@@ -38,6 +39,12 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
 .bar button { cursor: pointer; }
 .bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.inv { position: absolute; z-index: 6; top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(max(16px, env(safe-area-inset-left, 0px)) + 44px);
+  width: 46px; height: 32px; border-radius: 999px; border: 0; padding: 0; background: rgba(40, 60, 80, 0.55); display: grid; place-items: center; cursor: pointer; }
+.inv svg { width: 30px; height: 12px; display: block; }
+.inv[aria-pressed="true"] { background: #ffcf3d; }
+.inv[aria-pressed="true"] svg path { stroke: #3a2a00; }
+.inv:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .score { position: absolute; left: 0; right: 0; top: calc(253 / 844 * 100%); transform: translateY(-50%); text-align: center; font-size: calc(54 / 390 * 100vw); line-height: 1; font-variant-numeric: tabular-nums; z-index: 2; pointer-events: none; color: #eef3f8; }
 .intro { position: absolute; inset: 0; z-index: 4; background: rgba(4, 10, 14, 0.78); }
 .intro[hidden] { display: none; }
@@ -66,6 +73,9 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   <button id="reset" type="button">&#8635; Reset</button>
   <div class="best" id="best"><b>Best</b>--</div>
 </div>
+<button class="inv" id="inv" type="button" aria-pressed="false" aria-label="Invertiert"><svg viewBox="0 0 120 40" aria-hidden="true"><g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M10 30 C40 30 80 10 108 10" stroke="#ff9a48"/><path d="M10 10 C40 10 80 30 108 30" stroke="#2fd0c2"/>
+  <path d="M100 3 L109 10 L100 17" stroke="#ff9a48"/><path d="M100 23 L109 30 L100 37" stroke="#2fd0c2"/></g></svg></button>
 <div class="score" id="score">0</div>
 <div class="swap" id="swap" hidden>
   <svg viewBox="0 0 120 40" aria-hidden="true"><g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
@@ -86,22 +96,25 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var cv = $("cv"), ctx = cv.getContext("2d");
-  var LANES = [51, 141.5, 245, 336], BW = 74, BH = 38, GEM = 19, SHIP_UP = 155, SPAWN_D = 344, BOB = 15;
+  var LANES = [51, 141.5, 245, 336], BW = 74, BH = 38, GEM = 19, SHIP_UP = 155, SPAWN_D = 344, BOB = 15, FADE0 = 494, FADE1 = 317;
   var P_PAIR = 0.12, P_GEM = 0.33, SWAP_AT = 48, SWAP_EVERY = 50, CD_STEP = 0.8;
   function speed(t) { return Math.min(420, t < 16 ? 262 + 6.6 * t : 367.6 + 2.2 * (t - 16)); }
   function interval(t) { var tt = Math.min(t, 28.5); return Math.max(0.79, 1.452 - 0.0467 * tt + 0.00082 * tt * tt); }
   var Wd = 0, Hd = 0, S = 1, VH = 844, DPR = 1;
   function resize() { DPR = Math.min(3, window.devicePixelRatio || 1); Wd = cv.clientWidth; Hd = cv.clientHeight; cv.width = Math.round(Wd * DPR); cv.height = Math.round(Hd * DPR); S = Wd / 390; VH = Hd / S; }
   var state, t, score, best = 0, ships, blocks, gems, parts, nextRow, scroll, swapped, swapPhase, swapT, nextSwap, pauseFrom, pauseTo, deadT, raf = 0, last = 0;
-  try { best = parseInt(localStorage.getItem("doble-best"), 10) || 0; } catch (e) {}
+  var INV = false; try { INV = localStorage.getItem("doble-inv") === "1"; } catch (e) {}
+  function bestKey() { return INV ? "doble-inv-best" : "doble-best"; }
+  function loadBest() { best = 0; try { best = parseInt(localStorage.getItem(bestKey()), 10) || 0; } catch (e) {} }
+  loadBest();
   function showBest() { $("best").innerHTML = "<b>Best</b>" + (best > 0 ? best : "--"); }
   function shipY() { return VH - SHIP_UP; }
   function reset() {
-    cancelAnimationFrame(raf); state = "intro"; t = 0; score = 0; blocks = []; gems = []; parts = []; nextRow = 1.9; scroll = 0;
-    swapped = false; swapPhase = 0; swapT = 0; nextSwap = SWAP_AT; pauseFrom = 1e9; pauseTo = 0; deadT = 0;
+    cancelAnimationFrame(raf); state = "intro"; t = 0; score = 0; blocks = []; gems = []; parts = []; nextRow = 1.9; scroll = 0; loadBest();
+    swapped = INV; swapPhase = 0; swapT = 0; nextSwap = SWAP_AT; pauseFrom = 1e9; pauseTo = 0; deadT = 0;
     ships = [{ lane: 0, x: LANES[0], col: "#14b3a7", hi: "#5fe3d5", dk: "#0b7f77", glow: "rgba(30,170,165,", per: 3.6, ph: 0, y: 0 },
              { lane: 3, x: LANES[3], col: "#ff9640", hi: "#ffc07a", dk: "#d4692a", glow: "rgba(255,140,60,", per: 4.1, ph: 1.7, y: 0 }];
-    $("intro").hidden = false; $("result").hidden = true; $("swap").hidden = true; hud(); showBest();
+    $("intro").hidden = false; $("result").hidden = true; $("swap").hidden = true; $("inv").setAttribute("aria-pressed", INV ? "true" : "false"); hud(); showBest();
     last = performance.now(); raf = requestAnimationFrame(frame);
   }
   function hud() { $("score").textContent = score; }
@@ -112,8 +125,8 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     s.lane = k === 0 ? (s.lane === 0 ? 1 : 0) : (s.lane === 2 ? 3 : 2);
   }
   var seed = (Date.now() % 2147483646) + 1; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-  function spawnRow() {
-    var y = shipY() - SPAWN_D, used = [];
+  function spawnRow(y) {
+    var used = [];
     if (rnd() < P_PAIR) { used = [rnd() < 0.5 ? 0 : 1, rnd() < 0.5 ? 2 : 3]; }
     else used = [Math.floor(rnd() * 4)];
     used.forEach(function (L) { blocks.push({ L: L, y: y, a: 0, passed: false }); });
@@ -129,7 +142,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   function finish() {
     state = "done";
     var rec = score > best;
-    if (rec) { best = score; try { localStorage.setItem("doble-best", String(best)); } catch (e) {} showBest(); }
+    if (rec) { best = score; try { localStorage.setItem(bestKey(), String(best)); } catch (e) {} showBest(); }
     $("rec").hidden = !rec; $("pts").textContent = score + " Pts"; $("result").hidden = false;
   }
   function step(dt) {
@@ -139,25 +152,27 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     if (state !== "run") { ships.forEach(function (s) { s.y = shipY() + BOB * Math.sin(2 * Math.PI * (performance.now() / 1000) / s.per + s.ph); }); return; }
     t += dt; var v = speed(t); scroll += v * dt;
     // Steuerungswechsel
-    if (swapPhase === 0 && score >= nextSwap) { swapPhase = 1; swapT = 0; pauseFrom = t + 0.6; pauseTo = t + 0.6 + 3 * CD_STEP + 2.3; }
+    if (!INV && swapPhase === 0 && score >= nextSwap) { swapPhase = 1; swapT = 0; pauseFrom = t + 0.6; pauseTo = t + 0.6 + 3 * CD_STEP + 2.3; }
     if (swapPhase === 1) { swapT += dt; if (swapT >= 3 * CD_STEP) { swapPhase = 2; swapped = !swapped; nextSwap += SWAP_EVERY; } }
     else if (swapPhase === 2) { swapPhase = 0; }
-    if (t >= nextRow) { if (t > pauseFrom && t < pauseTo) nextRow = pauseTo; else { spawnRow(); nextRow += interval(t); } }
+    // Reihe wird oben außerhalb erzeugt, so dass sie zur geplanten Zeit 344 über den Schiffen ist
+    var lead = (shipY() - SPAWN_D + BH) / v;
+    if (t >= nextRow - lead) { if (nextRow > pauseFrom && nextRow < pauseTo) nextRow = pauseTo; else { spawnRow(shipY() - SPAWN_D - v * (nextRow - t)); nextRow += interval(nextRow); } }
     var sy = shipY();
     ships.forEach(function (s) {
       var tx = LANES[s.lane]; s.x += (tx - s.x) * (1 - Math.exp(-dt / 0.055));
       s.y = sy + BOB * Math.sin(2 * Math.PI * t / s.per + s.ph);
     });
     blocks.forEach(function (b) {
-      b.y += v * dt; b.a = Math.min(1, b.a + dt / 0.12);
+      b.y += v * dt;
       var s = ships[b.L < 2 ? 0 : 1];
       if (!b.passed && b.y - BH / 2 > s.y + 18) { b.passed = true; score += 1; }
       if (!b.passed && Math.abs(b.y - s.y) < BH / 2 + 17 && Math.abs(LANES[b.L] - s.x) < BW / 2 + 14) die(s);
     });
     gems.forEach(function (g) {
-      g.y += v * dt; g.a = Math.min(1, g.a + dt / 0.12); g.rot += dt * 2;
+      g.y += v * dt; g.rot += dt * 2;
       var s = ships[g.L < 2 ? 0 : 1];
-      if (!g.got && Math.abs(g.y - s.y) < 28 && Math.abs(LANES[g.L] - s.x) < 30) { g.got = true; score += 3; for (var i = 0; i < 8; i++) { var a = i / 8 * Math.PI * 2; parts.push({ x: LANES[g.L], y: g.y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, t: 0, life: 0.35, c: "#ffd36b" }); } }
+      if (!g.got && Math.abs(g.y - s.y) < 28 && Math.abs(LANES[g.L] - s.x) < 30) { g.got = true; score += 2; for (var i = 0; i < 8; i++) { var a = i / 8 * Math.PI * 2; parts.push({ x: LANES[g.L], y: g.y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, t: 0, life: 0.35, c: "#ffd36b" }); } }
     });
     blocks = blocks.filter(function (b) { return b.y < VH + 60; }); gems = gems.filter(function (g) { return !g.got && g.y < VH + 40; });
   }
@@ -175,6 +190,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     ctx.fillStyle = s.hi; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(x, y - 25); ctx.lineTo(x - 7, y - 4); ctx.lineTo(x, y + 1); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
     ctx.fillStyle = "#f2f6fa"; rr(x - 3.5, y - 9, 7, 14, 3.5); ctx.fill(); ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(x, y - 8, 3, 12);
   }
+  function fade(top) { var k = (top - (shipY() - FADE0)) / (FADE0 - FADE1); return k <= 0 ? 0 : k >= 1 ? 1 : Math.pow(k, 1.3); }
   function draw() {
     ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
     var g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, "#050c11"); g.addColorStop(0.45, "#101d28"); g.addColorStop(1, "#13222d");
@@ -191,13 +207,13 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     ctx.fillStyle = swapped ? "#c9a040" : "#26394d"; ctx.fillRect(193.5, 0, 3, VH);
     // Edelsteine
     gems.forEach(function (gm) {
-      ctx.save(); ctx.globalAlpha = gm.a; ctx.translate(LANES[gm.L], gm.y); ctx.rotate(0.25 + Math.sin(gm.rot) * 0.2);
+      ctx.save(); ctx.globalAlpha = fade(gm.y - GEM / 2); ctx.translate(LANES[gm.L], gm.y); ctx.rotate(0.25 + Math.sin(gm.rot) * 0.2);
       ctx.fillStyle = "#fec95a"; rr(-GEM / 2, -GEM / 2, GEM, GEM, 3); ctx.fill();
       ctx.fillStyle = "#fff3c4"; ctx.beginPath(); ctx.moveTo(-5, 3); ctx.lineTo(0, -2); ctx.lineTo(5, 3); ctx.closePath(); ctx.fill(); ctx.restore();
     });
     // Blöcke
     blocks.forEach(function (b) {
-      var x = LANES[b.L] - BW / 2, y = b.y - BH / 2; ctx.globalAlpha = b.a;
+      var x = LANES[b.L] - BW / 2, y = b.y - BH / 2; ctx.globalAlpha = fade(y);
       ctx.fillStyle = "rgba(0,0,0,0.35)"; rr(x + 2, y + 4, BW, BH, 7); ctx.fill();
       ctx.fillStyle = "#ed3d64"; rr(x, y, BW, BH, 7); ctx.fill();
       ctx.fillStyle = "#f8728f"; rr(x + 4, y + 3.5, BW - 8, 5, 2.5); ctx.fill();
@@ -208,7 +224,7 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     parts.forEach(function (p) { ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillStyle = p.c; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }); ctx.globalAlpha = 1;
   }
   function swapUi() {
-    var show = swapPhase === 1 || swapped;
+    var show = !INV && (swapPhase === 1 || swapped);
     $("swap").hidden = !show || state === "intro";
     if (swapPhase === 1) { $("swt").textContent = "STEUERUNG WECHSELT"; $("swn").hidden = false; $("swn").textContent = 3 - Math.min(2, Math.floor(swapT / CD_STEP)); }
     else if (swapped) { $("swt").textContent = "VERTAUSCHT!"; $("swn").hidden = true; }
@@ -219,13 +235,14 @@ canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
     while (acc >= DT) { step(DT); acc -= DT; }
     hud(); swapUi(); draw(); raf = requestAnimationFrame(frame);
   }
-  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".inv") || e.target.closest(".result") || e.target.closest("#trx")); }
   document.addEventListener("pointerdown", function (e) { if (ui(e)) return; e.preventDefault(); tap(e.clientX < Wd / 2 ? 0 : 1); });
   document.addEventListener("keydown", function (e) { if (e.repeat) return; var d = e.key === "ArrowLeft" ? 0 : e.key === "ArrowRight" ? 1 : -1; if (d >= 0) { e.preventDefault(); tap(d); } });
   document.addEventListener("touchstart", function (e) { if (!ui(e)) e.preventDefault(); }, { passive: false });
   ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
   function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
   bindTap($("reset"), reset); bindTap($("ok"), reset);
+  bindTap($("inv"), function () { INV = !INV; try { localStorage.setItem("doble-inv", INV ? "1" : "0"); } catch (e) {} reset(); });
   window.addEventListener("resize", resize);
   resize(); reset();
   window.__db = {
