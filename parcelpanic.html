@@ -1,0 +1,290 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>
+/* Zoomen verhindern: Pinch-Gesten (Safari), Zwei-Finger-Bewegungen und Doppeltipp */
+(function () {
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();
+</script>
+<style>html, body, body * { touch-action: none !important; overscroll-behavior: none; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }</style>
+<title>Parcel Panic</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
+<style>
+/* Parcel Panic: Pakete kommen unter dem gelben Kasten heraus und laufen auf dem Band nach unten.
+   Wische links (rot), hoch (gelb) oder rechts (blau), um das unterste Paket (weißer Rahmen) einzusortieren.
+   Falsche Richtung oder ein Paket, das unten ankommt = Schicht vorbei. Jedes richtig sortierte Paket = 1 Punkt.
+   Aus der Bildschirmaufnahme (3 Läufe, 60 fps) vermessen, Einheiten = Bildschirm-px bei 390 Breite:
+   Bandtempo 80 + 3,4 · t (t = Sekunden seit Start). Pakete liegen in festem Abstand von 59,7 hintereinander
+   (also ein neues Paket je 59,7 px Bandweg). Paket 38 × 44, Band 141–249, Pakete erscheinen bei y 456, Bandende y 755.
+   Farben gleich verteilt. Kästen: rot 52–139, gelb 153–237, blau 252–337 (oben y 397). Pfeile bei y 345–350. */
+:root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; position: relative; background: #3f304e; color: #fff; font-family: var(--font); font-weight: 800;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: center; z-index: 6; }
+.bar button, .best { background: rgba(30, 20, 45, 0.6); color: #fff; border: 0; border-radius: 999px; padding: 0.5em 0.95em; font: inherit; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
+.bar button { cursor: pointer; }
+.bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.score { position: absolute; left: 0; right: 0; top: calc(243 / 844 * 100%); transform: translateY(-50%); text-align: center; font-size: calc(56 / 390 * 100vw); line-height: 1;
+  color: #ffedd7; text-shadow: 0 calc(4 / 390 * 100vw) 0 rgba(30, 20, 40, 0.35); font-variant-numeric: tabular-nums; z-index: 2; pointer-events: none; }
+.intro { position: absolute; inset: 0; z-index: 4; background: rgba(14, 10, 20, 0.8); }
+.intro[hidden] { display: none; }
+.intro p { position: absolute; left: 10%; right: 10%; top: calc(470 / 844 * 100%); transform: translateY(-50%); margin: 0; text-align: center; font-size: calc(19 / 390 * 100vw); line-height: 1.15; }
+.intro .hand { position: absolute; left: 50%; top: calc(640 / 844 * 100%); width: calc(30 / 390 * 100vw); height: calc(30 / 390 * 100vw); margin-left: calc(-15 / 390 * 100vw); border-radius: 50%; background: #fff; animation: sw 2.4s ease-in-out infinite; }
+@keyframes sw { 0% { transform: translate(0, 0); opacity: 0; } 8% { opacity: 1; } 28% { transform: translate(calc(-80 / 390 * 100vw), 0); opacity: 0; }
+  36% { transform: translate(0, 0); opacity: 0; } 42% { opacity: 1; } 62% { transform: translate(0, calc(-80 / 390 * 100vw)); opacity: 0; }
+  70% { transform: translate(0, 0); opacity: 0; } 76% { opacity: 1; } 96% { transform: translate(calc(80 / 390 * 100vw), 0); opacity: 0; } 100% { opacity: 0; } }
+.result { position: absolute; inset: 0; z-index: 7; background: rgba(14, 10, 20, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.result[hidden], .rec[hidden] { display: none; }
+.lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
+.pts { font-size: min(13vw, 56px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.rec { color: #ffd34d; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.result button { margin-top: 10px; background: #f0b83c; color: #2a1c08; border: 0; border-radius: 12px; padding: 0.7em 1.7em; font: inherit; font-size: 17px; cursor: pointer; }
+.result button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<canvas id="cv"></canvas>
+<div class="bar">
+  <button id="reset" type="button">&#8635; Reset</button>
+  <div class="best" id="best"><b>Best</b>--</div>
+</div>
+<div class="score" id="score">0</div>
+<div class="intro" id="intro"><p>Wische nach links, oben oder rechts, um Pakete nach Farbe zu sortieren.</p><div class="hand"></div></div>
+<div class="result" id="result" hidden>
+  <div class="lbl">Dein Ergebnis</div>
+  <div class="pts" id="pts">0 Pts</div>
+  <div class="rec" id="rec" hidden>Neuer Rekord</div>
+  <button id="ok" type="button">&#10003; OKAY</button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var V0 = 80, VA = 3.4, GAP = 59.7, PW = 38, PH = 44, SPAWN_Y = 440, END_Y = 755, CX = 195;
+  // Farben: 0 rot (links), 1 gelb (hoch), 2 blau (rechts)
+  var COL = [
+    { main: "#ef5f49", top: "#ff8a6c", dark: "#a8402f", side: "#8b372b", ring: "#ff6e5e", arrow: "#fd8765" },
+    { main: "#fec843", top: "#ffd96b", dark: "#b98a1f", side: "#95712b", ring: "#ffc740", arrow: "#ffc740" },
+    { main: "#43a5f5", top: "#5ad8ff", dark: "#2a5e8e", side: "#245078", ring: "#3a8fe8", arrow: "#46a0f2" }];
+  var BINS = [{ x0: 52, x1: 139, y1: 502 }, { x0: 153, x1: 237, y1: 483 }, { x0: 252, x1: 337, y1: 502 }];
+  var ARROWS = [{ x: 93, y: 345 }, { x: 195, y: 350 }, { x: 294, y: 350 }];
+  var Wd = 0, Hd = 0, S = 1, VH = 844, DPR = 1, LS = 1;
+  function resize() { DPR = Math.min(3, window.devicePixelRatio || 1); Wd = cv.clientWidth; Hd = cv.clientHeight; cv.width = Math.round(Wd * DPR); cv.height = Math.round(Hd * DPR); S = Wd / 390; VH = Hd / S; LS = Math.min(1, VH / 844); }
+  var state, t, score, best = 0, belt, parcels, flying, nextSpawn, press, wrongDir, shake, deadT, raf = 0, last = 0;
+  var seed = (Date.now() % 2147483646) + 1; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  try { best = parseInt(localStorage.getItem("parcelpanic-best"), 10) || 0; } catch (e) {}
+  function showBest() { $("best").innerHTML = "<b>Best</b>" + (best > 0 ? best : "--"); }
+  function reset() {
+    cancelAnimationFrame(raf); state = "intro"; t = 0; score = 0; belt = 0; parcels = []; flying = []; nextSpawn = 18; press = [0, 0, 0]; wrongDir = -1; shake = 0; deadT = 0;
+    $("intro").hidden = false; $("result").hidden = true; hud(); showBest(); last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function hud() { $("score").textContent = score; }
+  function speed() { return V0 + VA * t; }
+  function lowest() { var lo = null; parcels.forEach(function (p) { if (!lo || p.y > lo.y) lo = p; }); return lo; }
+  function sort(dir) {
+    if (state === "intro") { state = "run"; $("intro").hidden = true; return; }
+    if (state !== "run") return;
+    var p = lowest(); press[dir] = 0.2;
+    if (!p) return;
+    parcels.splice(parcels.indexOf(p), 1);
+    flying.push({ c: p.c, x0: CX, y0: p.y, dir: dir, k: 0 });
+    if (p.c === dir) { score++; hud(); }
+    else { wrongDir = dir; die(); }
+  }
+  function die() { state = "dying"; deadT = 0; shake = 0.35; }
+  function finish() {
+    state = "done";
+    var rec = score > best;
+    if (rec) { best = score; try { localStorage.setItem("parcelpanic-best", String(best)); } catch (e) {} showBest(); }
+    $("rec").hidden = !rec; $("pts").textContent = score + " Pts"; $("result").hidden = false;
+  }
+  function step(dt) {
+    for (var i = 0; i < 3; i++) if (press[i] > 0) press[i] -= dt;
+    if (shake > 0) shake -= dt;
+    flying.forEach(function (f) { f.k += dt / 0.22; }); flying = flying.filter(function (f) { return f.k < 1; });
+    if (state === "dying") { deadT += dt; if (deadT > 0.9) finish(); return; }
+    if (state !== "run") return;
+    t += dt; var v = speed(), d = v * dt; belt += d;
+    nextSpawn -= d;
+    if (nextSpawn <= 0) { parcels.push({ c: Math.floor(rnd() * 3), y: SPAWN_Y + (-nextSpawn) }); nextSpawn += GAP; }
+    parcels.forEach(function (p) { p.y += d; });
+    var lo = lowest(); if (lo && lo.y + PH >= END_Y) { wrongDir = -1; die(); }
+  }
+  // ---------- Zeichnen ----------
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  function symbol(c, x, y, s) {
+    ctx.fillStyle = "#0e151c"; ctx.beginPath();
+    if (c === 0) ctx.rect(x - s * 0.55, y - s * 0.4, s * 1.1, s * 0.8);
+    else if (c === 1) { ctx.moveTo(x, y - s * 0.48); ctx.lineTo(x + s * 0.62, y + s * 0.42); ctx.lineTo(x - s * 0.62, y + s * 0.42); ctx.closePath(); }
+    else ctx.ellipse(x, y, s * 0.62, s * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function parcel(c, x, y, sc, rot, alpha) { // y = Oberkante
+    var k = COL[c], w = PW * sc, h = PH * sc;
+    ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.translate(x, y + h / 2); if (rot) ctx.rotate(rot); ctx.translate(-x, -(y + h / 2));
+    ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(x - w / 2 + 2, y + 3, w, h);
+    ctx.fillStyle = k.dark; ctx.fillRect(x - w / 2, y + h * 0.56, w, h * 0.44);          // Vorderseite
+    ctx.fillStyle = k.main; ctx.fillRect(x - w / 2, y, w, h * 0.58);                       // Deckel
+    ctx.fillStyle = k.top; ctx.fillRect(x - w / 2, y, w, h * 0.06);
+    ctx.fillStyle = "#836b4b"; ctx.fillRect(x - w * 0.36, y, w * 0.1, h);                  // Klebeband
+    ctx.fillStyle = "#fdf4d2"; rr(x - w * 0.2, y + h * 0.08, w * 0.5, h * 0.4, 2); ctx.fill(); // Etikett
+    symbol(c, x + w * 0.05, y + h * 0.24, w * 0.26);
+    ctx.fillStyle = "#0e151c"; for (var i = 0; i < 6; i++) ctx.fillRect(x - w * 0.12 + i * w * 0.06, y + h * 0.4, w * 0.025, h * 0.05);
+    ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(x + w * 0.05, y + h * 0.72, w * 0.3, h * 0.08);
+    ctx.restore();
+  }
+  function bin(i) {
+    var b = BINS[i], k = COL[i], w = b.x1 - b.x0, top = 397, sh = (state !== "run" && wrongDir === i && shake > 0) ? Math.sin(shake * 60) * 3 : 0;
+    ctx.save(); ctx.translate(sh, 0);
+    if (i !== 1) { // Rollen-Rutsche unten
+      ctx.fillStyle = k.side; ctx.fillRect(b.x0, top + 52, w, b.y1 - top - 52);
+      ctx.fillStyle = "#223741"; ctx.fillRect(b.x0 + 10, top + 58, w - 20, b.y1 - top - 72);
+      ctx.fillStyle = "#5a7480"; for (var r = 0; r < 4; r++) ctx.fillRect(b.x0 + 10, top + 61 + r * 8, w - 20, 2.5);
+      ctx.fillStyle = k.main; ctx.fillRect(b.x0, b.y1 - 12, w, 12);
+      ctx.fillStyle = "#1b1b22"; for (var s = 0; s < 5; s++) { ctx.beginPath(); var sx = b.x0 + 12 + s * 16; ctx.moveTo(sx, b.y1 - 10); ctx.lineTo(sx + 7, b.y1 - 10); ctx.lineTo(sx + 3, b.y1 - 2); ctx.lineTo(sx - 4, b.y1 - 2); ctx.fill(); }
+    } else { // gelber Ausgabeschacht
+      ctx.fillStyle = k.dark; ctx.fillRect(b.x0 + 4, top + 50, 10, b.y1 - top - 46); ctx.fillRect(b.x1 - 14, top + 50, 10, b.y1 - top - 46);
+      ctx.fillStyle = "#fff4bf"; ctx.fillRect(b.x0 + 14, top + 60, w - 28, 10);
+    }
+    ctx.fillStyle = k.main; rr(b.x0, top, w, 54, 3); ctx.fill();
+    ctx.fillStyle = k.top; ctx.fillRect(b.x0, top, w, 4);
+    ctx.fillStyle = k.side; ctx.fillRect(b.x0, top + 48, w, 6);
+    ctx.fillStyle = k.dark; rr(b.x0 + w / 2 - 27, top + 14, 54, 22, 3); ctx.fill();
+    ctx.fillStyle = "#93857a"; ctx.fillRect(b.x0 + w / 2 - 21, top + 17, 42, 16);
+    symbol(i, b.x0 + w / 2, top + 25, 13);
+    ctx.fillStyle = "#1d3a3a"; ctx.beginPath(); ctx.arc(b.x1 - 11, top + 52, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  function arrowBtn(i) {
+    var a = ARROWS[i], k = COL[i], p = Math.max(0, press[i]) / 0.2, sz = 50 + 12 * p, x = a.x, y = a.y;
+    var wrong = (state === "dying" || state === "done") && wrongDir === i;
+    if (p > 0 || wrong) { ctx.fillStyle = wrong ? "rgba(255,90,90,0.25)" : "rgba(255,255,255,0.12)"; rr(x - sz / 2 - 6, y - sz / 2 - 6, sz + 12, sz + 12, 18); ctx.fill(); }
+    ctx.fillStyle = "rgba(20,12,30,0.45)"; rr(x - sz / 2, y - sz / 2 + 4, sz, sz, 14); ctx.fill();
+    ctx.fillStyle = wrong ? "#e94b4b" : k.ring; rr(x - sz / 2, y - sz / 2, sz, sz, 14); ctx.fill();
+    ctx.fillStyle = wrong ? "#7c1c22" : "#2c213a"; rr(x - sz / 2 + 3.5, y - sz / 2 + 3.5, sz - 7, sz - 7, 11); ctx.fill();
+    ctx.strokeStyle = wrong ? "#fff" : k.arrow; ctx.lineWidth = 4.2 * sz / 50; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    var s = sz * 0.22; ctx.beginPath();
+    if (wrong) { ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y + s); ctx.moveTo(x + s, y - s); ctx.lineTo(x - s, y + s); }
+    else if (i === 0) { ctx.moveTo(x + s * 1.2, y); ctx.lineTo(x - s * 1.2, y); ctx.moveTo(x - s * 0.2, y - s); ctx.lineTo(x - s * 1.2, y); ctx.lineTo(x - s * 0.2, y + s); }
+    else if (i === 1) { ctx.moveTo(x, y + s * 1.2); ctx.lineTo(x, y - s * 1.2); ctx.moveTo(x - s, y - s * 0.2); ctx.lineTo(x, y - s * 1.2); ctx.lineTo(x + s, y - s * 0.2); }
+    else { ctx.moveTo(x - s * 1.2, y); ctx.lineTo(x + s * 1.2, y); ctx.moveTo(x + s * 0.2, y - s); ctx.lineTo(x + s * 1.2, y); ctx.lineTo(x + s * 0.2, y + s); }
+    ctx.stroke();
+  }
+  function draw() {
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+    var g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, "#3f304e"); g.addColorStop(1, "#4b3b5a"); ctx.fillStyle = g; ctx.fillRect(0, 0, 390, VH);
+    ctx.translate(195 * (1 - LS), 0); ctx.scale(LS, LS);
+    // Band
+    var sg = ctx.createLinearGradient(0, 781, 0, 800); sg.addColorStop(0, "rgba(20,12,30,0.35)"); sg.addColorStop(1, "rgba(20,12,30,0)"); ctx.fillStyle = sg; ctx.fillRect(135, 781, 124, 19);
+    ctx.fillStyle = "#293b45"; ctx.fillRect(135, 464, 120, 317);
+    ctx.save(); ctx.beginPath(); ctx.rect(141, 464, 108, 291); ctx.clip();
+    ctx.fillStyle = "#1a2832"; var off = belt % 12.2; for (var y = 464 - 12.2 + off; y < 755; y += 12.2) ctx.fillRect(141, y, 108, 1.6);
+    ctx.fillStyle = "#3a5866"; for (var y2 = 464 - 12.2 + off; y2 < 755; y2 += 12.2) ctx.fillRect(141, y2 + 6, 108, 0.8);
+    ctx.restore();
+    ctx.fillStyle = "#f0b339"; ctx.fillRect(131, 485, 5, 296); ctx.fillRect(254, 485, 5, 296);
+    ctx.fillStyle = "#e8e2cf"; for (var b = 0; b < 5; b++) { ctx.fillRect(131, 495 + b * 60, 5, 4); ctx.fillRect(254, 495 + b * 60, 5, 4); }
+    ctx.fillStyle = "#f0b339"; ctx.fillRect(136, 753, 118, 12);
+    ctx.fillStyle = "#1c1c22"; for (var s2 = 0; s2 < 9; s2++) { ctx.beginPath(); var sx = 142 + s2 * 12.5; ctx.moveTo(sx + 4, 755); ctx.lineTo(sx + 9, 755); ctx.lineTo(sx + 5, 763); ctx.lineTo(sx, 763); ctx.fill(); }
+    ctx.fillStyle = "#1b2a33"; ctx.fillRect(136, 765, 118, 14);
+    // Pakete auf dem Band (unter dem gelben Kasten verdeckt)
+    var lo = lowest();
+    ctx.save(); ctx.beginPath(); ctx.rect(136, 470, 118, 300); ctx.clip();
+    parcels.forEach(function (p) { parcel(p.c, CX, p.y, 1); });
+    ctx.restore();
+    if (lo && state === "run") { ctx.strokeStyle = "#f7f5f6"; ctx.lineWidth = 2; ctx.strokeRect(CX - 25, lo.y + 13, 50, 37); }
+    [0, 2, 1].forEach(bin);
+    // fliegende Pakete
+    flying.forEach(function (f) {
+      var e = 1 - Math.pow(1 - f.k, 2), tx = f.dir === 0 ? 95 : f.dir === 2 ? 294 : 195, ty = 410;
+      var x = f.x0 + (tx - f.x0) * e, y = f.y0 + (ty - f.y0) * e - Math.sin(Math.PI * f.k) * 30;
+      parcel(f.c, x, y, 1 - 0.25 * e, (f.dir - 1) * 0.6 * e, 1 - Math.max(0, f.k - 0.75) * 4);
+    });
+    for (var i = 0; i < 3; i++) arrowBtn(i);
+  }
+  var DT = 1 / 240, acc = 0;
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt;
+    while (acc >= DT) { step(DT); acc -= DT; }
+    draw(); raf = requestAnimationFrame(frame);
+  }
+  // ---------- Wischen ----------
+  var sx = 0, sy = 0, swOn = false, used = false;
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  document.addEventListener("pointerdown", function (e) { if (ui(e)) return; e.preventDefault(); sx = e.clientX; sy = e.clientY; swOn = true; used = false; if (state === "intro") { sort(-1); used = true; } });
+  document.addEventListener("pointermove", function (e) {
+    if (!swOn || used) return; var dx = e.clientX - sx, dy = e.clientY - sy, th = 16;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
+    used = true;
+    if (Math.abs(dx) > Math.abs(dy)) sort(dx < 0 ? 0 : 2); else if (dy < 0) sort(1);
+  });
+  document.addEventListener("pointerup", function () { swOn = false; });
+  document.addEventListener("pointercancel", function () { swOn = false; });
+  document.addEventListener("keydown", function (e) { if (e.repeat) return; var d = { ArrowLeft: 0, ArrowUp: 1, ArrowRight: 2 }[e.key]; if (d != null) { e.preventDefault(); sort(d); } });
+  document.addEventListener("touchstart", function (e) { if (!ui(e)) e.preventDefault(); }, { passive: false });
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
+  function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
+  bindTap($("reset"), reset); bindTap($("ok"), reset);
+  window.addEventListener("resize", resize);
+  resize(); reset();
+  window.__pp = {
+    get s() { return { state: state, t: t, score: score, parcels: parcels.map(function (p) { return { c: p.c, y: p.y }; }) }; },
+    sort: sort, step: function (n) { for (var i = 0; i < n; i++) step(DT); }
+  };
+})();
+</script>
+<style>
+#trx{position:fixed;inset:0;z-index:99999;background:rgba(8,6,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center}
+#trx[hidden]{display:none}
+#trx, #trx *{touch-action:manipulation !important;-webkit-user-select:text;user-select:text}
+#trx h2{font:800 20px system-ui,-apple-system,sans-serif;margin:0}
+#trx p{margin:0;max-width:340px;opacity:.8;line-height:1.35}
+#trx textarea{width:min(340px,90vw);height:110px;border-radius:12px;border:1px solid #555;background:#1b1b1f;color:#eee;font:12px ui-monospace,monospace;padding:10px;resize:none}
+#trx .row{display:flex;gap:10px}
+#trx button{border:0;border-radius:12px;padding:12px 18px;font:800 16px system-ui,-apple-system,sans-serif;cursor:pointer;background:#3a3a3c;color:#fff}
+#trx button.main{background:#f5d55a;color:#111}
+#trx button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="trx" hidden role="dialog" aria-modal="true" aria-labelledby="trx-h">
+  <h2 id="trx-h">Highscores übertragen</h2>
+  <p>Kopiere den Code und füge ihn in der Trainer-App unter „Highscores übertragen“ ein.</p>
+  <textarea id="trx-code" readonly aria-label="Übertragungscode"></textarea>
+  <div class="row"><button class="main" id="trx-copy" type="button">Kopieren</button><button id="trx-close" type="button">Schließen</button></div>
+</div>
+<script>
+/* Highscores übertragen: "Best" lange drücken (0,6 s) zeigt einen Code mit allen gespeicherten Werten dieser App. */
+(function () {
+  var best = document.getElementById("best"), box = document.getElementById("trx");
+  if (!best || !box) return;
+  var code = document.getElementById("trx-code"), copyBtn = document.getElementById("trx-copy"), timer = 0;
+  function makeCode() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); data[k] = localStorage.getItem(k); } } catch (e) {}
+    return "TR1:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function show() { code.value = makeCode(); copyBtn.textContent = "Kopieren"; box.hidden = false; }
+  best.addEventListener("pointerdown", function () { clearTimeout(timer); timer = setTimeout(show, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { best.addEventListener(t, function () { clearTimeout(timer); }); });
+  ["pointerdown", "pointerup", "click", "touchstart", "touchend"].forEach(function (t) {
+    box.addEventListener(t, function (e) { e.stopPropagation(); });
+  });
+  copyBtn.addEventListener("click", function () {
+    function done() { copyBtn.textContent = "Kopiert ✓"; }
+    try { navigator.clipboard.writeText(code.value).then(done, function () { code.select(); document.execCommand("copy"); done(); }); }
+    catch (e) { code.select(); try { document.execCommand("copy"); done(); } catch (e2) {} }
+  });
+  document.getElementById("trx-close").addEventListener("click", function () { box.hidden = true; });
+})();
+</script>
+
+</body></html>
