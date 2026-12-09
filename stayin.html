@@ -1,0 +1,185 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>
+/* Zoomen verhindern: Pinch-Gesten (Safari), Zwei-Finger-Bewegungen und Doppeltipp */
+(function () {
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();
+</script>
+<style>html, body, body * { touch-action: none !important; overscroll-behavior: none; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }</style>
+<title>Stay In</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap">
+<style>
+/* Stay In: Finger auf den Kreis legen und mitfahren. Der Kreis wird kleiner und schneller. Längste Zeit gewinnt.
+   Aus drei Läufen der Bildschirmaufnahme vermessen – die Bahn ist in jedem Lauf exakt gleich (fest vorgegeben):
+   x = 194,3 + 97,2 · sin(2,7605 + 1,0718 t + 0,0468 t² + 0,0026 t³)
+   y = 580,4 + 92,8 · sin(−0,1372 + 0,7842 t + 0,0277 t² + 0,0020 t³)   (px bei 390 Breite, Bahn-Mitte 580 von 844)
+   Radius = 75,7 − 0,5635 · t. Raus ist man, sobald der Fingerpunkt außerhalb des Kreises liegt oder der Finger losgelassen wird. */
+:root { --font: "Unbounded", "Arial Black", system-ui, sans-serif; color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; position: relative; color: #fff; font-family: var(--font); font-weight: 800; touch-action: none;
+  background: linear-gradient(#fb7b53 0%, #fb7b53 12%, #f67257 28%, #e96060 39%, #db4e69 51%, #c24170 63%, #953668 75%, #6c2e65 87%, #462660 100%);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; align-items: center; z-index: 6; }
+.bar button, .best { background: rgba(120, 40, 40, 0.35); color: #fff; border: 0; border-radius: 999px; padding: 0.5em 0.95em; font: inherit; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.best b { opacity: 0.6; margin-right: 0.35em; font-weight: inherit; }
+.bar button { cursor: pointer; }
+.bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.time { position: absolute; left: 0; right: 0; top: calc(257 / 844 * 100%); transform: translateY(-50%); text-align: center; font-size: calc(58 / 390 * 100vw); line-height: 1; font-variant-numeric: tabular-nums; z-index: 2; pointer-events: none; }
+.hint { position: absolute; left: 10%; right: 10%; top: calc(420 / 844 * 100%); text-align: center; font-size: calc(17 / 390 * 100vw); line-height: 1.2; z-index: 2; pointer-events: none; text-shadow: 0 2px 8px rgba(80, 20, 40, 0.5); }
+.hint[hidden] { display: none; }
+.result { position: absolute; inset: 0; z-index: 7; background: rgba(30, 10, 30, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.result[hidden], .rec[hidden] { display: none; }
+.lbl { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
+.pts { font-size: min(13vw, 56px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.rec { color: #ffd34d; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.result button { margin-top: 10px; background: #f0b83c; color: #2a1c08; border: 0; border-radius: 12px; padding: 0.7em 1.7em; font: inherit; font-size: 17px; cursor: pointer; }
+.result button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<canvas id="cv"></canvas>
+<div class="bar">
+  <button id="reset" type="button">&#8635; Reset</button>
+  <div class="best" id="best"><b>Best</b>--</div>
+</div>
+<div class="time" id="time">0,0</div>
+<div class="hint" id="hint">Halte deinen Finger im beweglichen Kreis.</div>
+<div class="result" id="result" hidden>
+  <div class="lbl">Dein Ergebnis</div>
+  <div class="pts" id="pts">0.00s</div>
+  <div class="rec" id="rec" hidden>Neuer Rekord</div>
+  <button id="ok" type="button">&#10003; OKAY</button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var CY = 580.4;
+  function pos(t) {
+    return { x: 194.3 + 97.2 * Math.sin(2.7605 + 1.0718 * t + 0.0468 * t * t + 0.0026 * t * t * t),
+             y: CY + 92.8 * Math.sin(-0.1372 + 0.7842 * t + 0.0277 * t * t + 0.0020 * t * t * t),
+             r: Math.max(8, 75.7 - 0.5635 * t) };
+  }
+  var START = { x: 195, y: 594, r: 75.7 };
+  var Wd = 0, Hd = 0, S = 1, VH = 844, DPR = 1, OYc = 0;
+  function resize() { DPR = Math.min(3, window.devicePixelRatio || 1); Wd = cv.clientWidth; Hd = cv.clientHeight; cv.width = Math.round(Wd * DPR); cv.height = Math.round(Hd * DPR); S = Wd / 390; VH = Hd / S; OYc = (VH - 844) * 0.687; }
+  var state, t, best = 0, finger = null, circ, blend, raf = 0, last = 0, failT = 0;
+  try { best = parseFloat(localStorage.getItem("stayin-best")) || 0; } catch (e) {}
+  function showBest() { $("best").innerHTML = "<b>Best</b>" + (best > 0 ? best.toFixed(2) + "s" : "--"); }
+  function reset() {
+    cancelAnimationFrame(raf); state = "ready"; t = 0; finger = null; circ = { x: START.x, y: START.y, r: START.r }; blend = 0; failT = 0;
+    $("hint").hidden = false; $("result").hidden = true; $("time").textContent = "0,0"; showBest(); last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function inside(f) { return f && Math.hypot(f.x - circ.x, f.y - (circ.y + OYc)) <= circ.r; }
+  function fail() { state = "fail"; failT = 0; }
+  function finish() {
+    state = "done"; var sc = Math.floor(t * 100) / 100, rec = sc > best;
+    if (rec) { best = sc; try { localStorage.setItem("stayin-best", String(best)); } catch (e) {} showBest(); }
+    $("rec").hidden = !rec; $("pts").textContent = sc.toFixed(2) + "s"; $("result").hidden = false;
+  }
+  function step(dt) {
+    if (state === "run") {
+      t += dt; var p = pos(t);
+      // weicher Übergang vom Startpunkt in die Bahn (erste 0,6 s)
+      blend = Math.min(1, t / 0.6); var k = blend * blend * (3 - 2 * blend);
+      circ.x = START.x + (p.x - START.x) * k; circ.y = START.y + (p.y - START.y) * k; circ.r = p.r;
+      if (!inside(finger)) fail();
+    } else if (state === "fail") { failT += dt; if (failT > 0.7) finish(); }
+  }
+  function draw() {
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0); ctx.clearRect(0, 0, 390, VH);
+    var cy = circ.y + OYc, dead = state === "fail" || state === "done";
+    ctx.fillStyle = dead ? "rgba(90,25,60,0.75)" : "rgba(255,255,255,0.25)"; ctx.beginPath(); ctx.arc(circ.x, cy, circ.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(255,245,248,0.95)"; ctx.lineWidth = 2.6; ctx.stroke();
+    if (finger) {
+      ctx.strokeStyle = dead ? "#2a1030" : "rgba(255,245,248,0.95)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(finger.x, finger.y, 25, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = dead ? "#2a1030" : "#fff"; ctx.beginPath(); ctx.arc(finger.x, finger.y, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    if (state === "run" || state === "fail") $("time").textContent = (Math.floor(t * 10) / 10).toFixed(1).replace(".", ",");
+  }
+  var DT = 1 / 240, acc = 0;
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt;
+    while (acc >= DT) { step(DT); acc -= DT; }
+    draw(); raf = requestAnimationFrame(frame);
+  }
+  function ui(e) { return e.target.closest && (e.target.closest(".bar") || e.target.closest(".result") || e.target.closest("#trx")); }
+  var pid = null;
+  function pt(e) { return { x: e.clientX / S, y: e.clientY / S }; }
+  document.addEventListener("pointerdown", function (e) {
+    if (ui(e)) return; e.preventDefault();
+    if (state !== "ready" || pid !== null) return;
+    var f = pt(e); if (!inside(f)) return;
+    pid = e.pointerId; finger = f; state = "run"; $("hint").hidden = true;
+  });
+  document.addEventListener("pointermove", function (e) { if (e.pointerId === pid) finger = pt(e); });
+  function up(e) { if (e.pointerId !== pid) return; pid = null; if (state === "run") fail(); }
+  document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  document.addEventListener("touchstart", function (e) { if (!ui(e)) e.preventDefault(); }, { passive: false });
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  ["selectstart", "contextmenu", "dragstart"].forEach(function (ty) { document.addEventListener(ty, function (e) { e.preventDefault(); }); });
+  function bindTap(el, fn) { el.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); }); }
+  bindTap($("reset"), function () { pid = null; reset(); }); bindTap($("ok"), function () { pid = null; reset(); });
+  window.addEventListener("resize", resize);
+  resize(); reset();
+  window.__si = {
+    get s() { return { state: state, t: t, circ: { x: circ.x, y: circ.y + OYc, r: circ.r } }; },
+    touch: function (x, y) { finger = { x: x, y: y }; if (state === "ready" && inside(finger)) { state = "run"; $("hint").hidden = true; } },
+    step: function (n) { for (var i = 0; i < n; i++) step(DT); }
+  };
+})();
+</script>
+<style>
+#trx{position:fixed;inset:0;z-index:99999;background:rgba(8,6,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;font:600 15px system-ui,-apple-system,sans-serif;text-align:center}
+#trx[hidden]{display:none}
+#trx, #trx *{touch-action:manipulation !important;-webkit-user-select:text;user-select:text}
+#trx h2{font:800 20px system-ui,-apple-system,sans-serif;margin:0}
+#trx p{margin:0;max-width:340px;opacity:.8;line-height:1.35}
+#trx textarea{width:min(340px,90vw);height:110px;border-radius:12px;border:1px solid #555;background:#1b1b1f;color:#eee;font:12px ui-monospace,monospace;padding:10px;resize:none}
+#trx .row{display:flex;gap:10px}
+#trx button{border:0;border-radius:12px;padding:12px 18px;font:800 16px system-ui,-apple-system,sans-serif;cursor:pointer;background:#3a3a3c;color:#fff}
+#trx button.main{background:#f5d55a;color:#111}
+#trx button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="trx" hidden role="dialog" aria-modal="true" aria-labelledby="trx-h">
+  <h2 id="trx-h">Highscores übertragen</h2>
+  <p>Kopiere den Code und füge ihn in der Trainer-App unter „Highscores übertragen“ ein.</p>
+  <textarea id="trx-code" readonly aria-label="Übertragungscode"></textarea>
+  <div class="row"><button class="main" id="trx-copy" type="button">Kopieren</button><button id="trx-close" type="button">Schließen</button></div>
+</div>
+<script>
+/* Highscores übertragen: "Best" lange drücken (0,6 s) zeigt einen Code mit allen gespeicherten Werten dieser App. */
+(function () {
+  var best = document.getElementById("best"), box = document.getElementById("trx");
+  if (!best || !box) return;
+  var code = document.getElementById("trx-code"), copyBtn = document.getElementById("trx-copy"), timer = 0;
+  function makeCode() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); data[k] = localStorage.getItem(k); } } catch (e) {}
+    return "TR1:" + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function show() { code.value = makeCode(); copyBtn.textContent = "Kopieren"; box.hidden = false; }
+  best.addEventListener("pointerdown", function () { clearTimeout(timer); timer = setTimeout(show, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { best.addEventListener(t, function () { clearTimeout(timer); }); });
+  ["pointerdown", "pointerup", "click", "touchstart", "touchend"].forEach(function (t) {
+    box.addEventListener(t, function (e) { e.stopPropagation(); });
+  });
+  copyBtn.addEventListener("click", function () {
+    function done() { copyBtn.textContent = "Kopiert ✓"; }
+    try { navigator.clipboard.writeText(code.value).then(done, function () { code.select(); document.execCommand("copy"); done(); }); }
+    catch (e) { code.select(); try { document.execCommand("copy"); done(); } catch (e2) {} }
+  });
+  document.getElementById("trx-close").addEventListener("click", function () { box.hidden = true; });
+})();
+</script>
+
+</body></html>
