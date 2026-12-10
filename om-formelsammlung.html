@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OM Formelsammlung – Rot-Grün-Doppelseite, Handschrift (Experiment, Claude)</title>
+<!-- Erstellt von Claude: Abschrift von Colins handgeschriebener OM-Formelsammlung (Vorderseite = rote Schicht, Rückseite = grüne Schicht). Experiment, nicht für die Klausur. Handschrift-Version: jeder Buchstabe zufällig (50/50) in Kalam oder Caveat. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js"></script>
+<style>
+  @font-face{font-family:"HK";font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/kalam@5.3.1/files/kalam-latin-400-normal.woff2) format("woff2");ascent-override:92%;descent-override:34%;line-gap-override:0%}
+  @font-face{font-family:"HK";font-weight:700;src:url(https://cdn.jsdelivr.net/npm/@fontsource/kalam@5.3.1/files/kalam-latin-700-normal.woff2) format("woff2");ascent-override:92%;descent-override:34%;line-gap-override:0%}
+  @font-face{font-family:"HC";font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/caveat@5.3.1/files/caveat-latin-400-normal.woff2) format("woff2");size-adjust:125%;ascent-override:74%;descent-override:27%;line-gap-override:0%}
+  @font-face{font-family:"HC";font-weight:700;src:url(https://cdn.jsdelivr.net/npm/@fontsource/caveat@5.3.1/files/caveat-latin-700-normal.woff2) format("woff2");size-adjust:125%;ascent-override:74%;descent-override:27%;line-gap-override:0%}
+  :root{
+    --red:#ff0000;
+    --green:#00ff00;
+    --fs:7.6pt;      /* wird per Skript angepasst, nie unter 7pt */
+    --lh:1.15;
+  }
+  html,body{margin:0;padding:0}
+  body{background:#e8e8e8;font-family:"HK",cursive}
+  body.cyan{--green:#00ffff}
+
+  /* ---------- Bedienleiste (nicht Teil des Blatts) ---------- */
+  .ui{max-width:210mm;margin:10px auto 8px;font:14px/1.4 system-ui,sans-serif;color:#222;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .ui button{font:inherit;padding:6px 12px;border:1px solid #888;border-radius:6px;background:#fff;cursor:pointer}
+  .ui button.on{background:#333;color:#fff;border-color:#333}
+  .ui label{margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer}
+  .ui .st{width:100%;font-size:12px;color:#555}
+  /* App-Einbau: Platz für den Home-Knopf, Zoomstufen, Blatt skaliert */
+  .ui{padding:0 12px;box-sizing:border-box;margin-top:calc(58px + env(safe-area-inset-top,0px))}
+  .ui .zm{display:flex;gap:6px;width:100%}
+  .ui .zm button{flex:1}
+  .wrap{position:relative;margin:0 auto 30px}
+  .wrap .sheet{position:absolute;left:0;top:0;margin:0;transform-origin:0 0}
+  .info{max-width:210mm;margin:8px auto 30px;font:12.5px/1.45 system-ui,sans-serif;color:#333}
+  .info h3{font-size:13px;margin:10px 0 4px}
+  .info ol,.info ul{margin:0;padding-left:20px}
+
+  /* ---------- Blatt ---------- */
+  .sheet{position:relative;width:210mm;height:297mm;margin:0 auto;background:#fff;overflow:hidden;
+         box-shadow:0 2px 10px rgba(0,0,0,.25)}
+  .layer{position:absolute;left:8mm;top:8mm;width:194mm;height:281mm;
+         mix-blend-mode:multiply;font-size:var(--fs);line-height:var(--lh);
+         column-count:3;column-gap:3.5mm;column-fill:auto;
+         hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
+  .layer *{color:inherit;background:transparent;border-color:currentColor}
+  .red{color:var(--red)}
+  .green{color:var(--green);transform:translate(1mm,1mm) rotate(-0.8deg);transform-origin:50% 50%}
+  .layer p{margin:0 0 .18em}
+  .h{font-weight:700;font-size:1.22em;margin:.35em 0 .12em;break-after:avoid}
+  .layer>.h:first-child{margin-top:0}
+  .cb{break-before:column}
+  .cb.h{margin-top:0}
+  b{font-weight:700}
+  .g2{display:grid;grid-template-columns:auto 1fr;column-gap:.5em;margin:0 0 .18em}
+  .mb{display:grid;grid-template-columns:1fr 1fr;column-gap:.5em;margin:0 0 .18em}
+  .tb{display:grid;grid-template-columns:repeat(5,auto);column-gap:.7em;justify-content:start;margin:0 0 .18em}
+  .ind{padding-left:1.2em}
+  .mk{font-weight:700;font-size:.85em;vertical-align:super;line-height:0}
+  .katex{font-size:1.0em}
+  .layer{font-family:"HK",cursive}
+  .hk{font-family:"HK",cursive!important;font-style:normal!important}
+  .hc{font-family:"HC",cursive!important;font-style:normal!important}
+  .hk,.hc{position:relative}
+  .katex .frac-line{border-bottom-color:currentColor}
+
+  @media print{
+    @page{size:A4;margin:0}
+    html,body{width:210mm;height:297mm;background:#fff}
+    .ui,.info{display:none!important}
+    .sheet{margin:0;box-shadow:none;filter:none!important}
+    .wrap{width:auto!important;height:auto!important;margin:0!important}
+    .wrap .sheet{position:relative!important;transform:none!important}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="f-red" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  .12 0 0 0 0  .1 0 0 0 0  0 0 0 1 0"/></filter>
+  <filter id="f-green" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 .1 0 0 0  0 1 0 0 0  0 .16 0 0 0  0 0 0 1 0"/></filter>
+  <filter id="f-cyan" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 .05 .05 0 0  0 .5 .5 0 0  0 .5 .5 0 0  0 0 0 1 0"/></filter>
+</svg>
+
+<div class="ui">
+  <button id="b-none" class="on" onclick="setView('none')">Ohne Brille</button>
+  <button id="b-red" onclick="setView('red')">Rote Brille</button>
+  <button id="b-green" onclick="setView('green')">Grüne Brille</button>
+  <label><input type="checkbox" id="cyanToggle" onchange="setCyan(this.checked)"> Rot/Cyan-Brille statt Rot/Grün</label>
+  <div class="zm"><button id="z-fit" class="on" onclick="setZoom('fit')">Ganze Seite</button><button id="z-1" onclick="setZoom(1)">100 %</button><button id="z-2" onclick="setZoom(2)">200 %</button><button onclick="window.print()">Drucken / PDF</button></div>
+  <div class="st" id="status">Rote Brille → man liest die grüne Schicht (Rückseite); grüne Brille → man liest die rote Schicht (Vorderseite).</div>
+</div>
+
+<div class="wrap" id="wrap">
+<div class="sheet" id="sheet">
+
+<!-- =================== ROTE SCHICHT = VORDERSEITE =================== -->
+<div class="layer red" id="L-red">
+
+<div class="h">Make-or-Buy &amp; Sourcing</div>
+<p><b>Rechnung:</b> Herstellungskosten = Material + Lohn·h + overhead·h vs. Bezug = Menge · Preis</p>
+<div class="mb">
+  <span><b>Make:</b></span><span><b>Buy:</b></span>
+  <span>-Transaktionskosten sparen</span><span>- keine eigene Kapazität nötig</span>
+  <span>-know-how im Unternehmen</span><span>- flexibel, Fokus auf Kernkompetenz</span>
+</div>
+<p><b>Portfolio:</b> strat. Bedeutung hoch und Marktverf. niedrig → make</p>
+<p><b>Anzahl:</b> single: billig/schlank – Abhängig | Multiple: flexibel, Wettbewerb – Transaktionskosten, unsicher | Dual: Mitte</p>
+<p><b>Region:</b> local: kurze Wege/JiT, Kommunikation – wenig Auswahl, teurer | Global: großer Pool, Kapazität – Währungs-/Politikris., transportkosten</p>
+<p><b>Umfang:</b> Material (Einzelteile): Know-how bleibt – Transaktionskosten, komplexe Fertigung) | Modular (einbaufertige Module) | System: schlanker – abhängiger, know-how verlust</p>
+
+<div class="h">ABC/XYZ/Scoring</div>
+<p><b>ABC:</b> (1) Lagerwert = Menge · Preis (absteigend sort.) (2) Wertanteile + kum. (3) Mengenanteil + kum</p>
+<p>A: 5% - 10% ≈ 70-80% d. Wertes, B: 20-40% ≈ 15-20% d. Wertes</p>
+<p>C: 50-70% d. Mat. ≈ 5-15% d. Wertes</p>
+<p><b>Lorenzkurve:</b> x = Menge, y = Werte (Anteile) | je bauchiger, desto ungl.</p>
+<p><b>XYZ:</b> (Planbarkeit des Bedarfs; $x_i$ = Bedarf in Per. $i$, $n$ Perioden)</p>
+<p>$\bar x=\dots$, $s^2=\frac{1}{n-1}\sum(x_i-\bar x)^2$, $v=s/\bar x$ | geg. Schwankung % → = v</p>
+<p>X: $v\le 0{,}2$ (gleichmäß.) | Y: $0{,}2&lt;v\le0{,}5$ | Z: $v\ge0{,}5$ (unregelmäßig)</p>
+<p>AX → JiT, kein Sicherheitsbestand (SB) | Richtung Z: SB steigt.</p>
+<p>C-Teile: autom. Best. | + einfach, übersichtlich | - grob, nichts quali.</p>
+<p><b>Scoring:</b> Gewichte $g_k$ ($\sum g_k=1$), Punkte $p_k$ je Kriterium (z.B. 0-5), Nutzwert $N=\sum g_kp_k$ → max | + transparent, verschied. Dim. vgl. | - Gewichtung willkürlich, Kriterien unvollst., Kompensation (schlechte Werte durch gute ausgleichen.)</p>
+
+<div class="h">Knapsack (Rucksack) &amp; Branch &amp; Bound</div>
+<p>Projekte $i$, mit Erlös $e_i$, Kapazitätsbedarf $a_i$, Kap.: $A$</p>
+<p>$x_i=1$ wenn angenommen. | $\max\sum e_ix_i$, u.d.N.: $\sum a_ix_i\le A$, $x_i\in\{0,1\}\ \forall i$. | Sort. nach rel. Erlös $e_i/a_i$</p>
+<p><b>Heuristik (LB):</b> Liste durchgehen, passt $a_i$ in die Restkap. → annehmen, sonst überspringen und nächstes prüfen.</p>
+<p><b>Verbesserung:</b> Tausch angenommenes ↔ nicht angenommenes Projekt (Kap. einhalten); Besten Tausch durchführen; wiederholen bis keine Verbesserung.</p>
+<p><b>UB (Relaxation):</b> wie Heuristik, aber das erste nicht passende Projekt anteilig: $\frac{\text{Rest}}{a_i}\cdot e_i$; dann Schluss.</p>
+<p><b>B&amp;B:</b> in Sortierreihenfolge verzweigen, erst $x_i=1$, dann $x_i=0$ (Tiefensuche); UB je Knoten = Erlöse der Fixierten + Relaxation des Rests; ausloten, wenn UB ≤ LB oder unzulässig; bessere ganzzahlige Lösung = neue LB.</p>
+<p><b>Vollenumeration:</b> alle zulässigen Kombinationen, beste wählen ($2^n$)</p>
+<p><b>Schranken:</b> Min-Problem: zul. Lös. = UB, Relaxation = LB; Max-Problem umgekehrt. | Heuristik: schnell - keine Optim.-Garantie | B&amp;B exakt, worst case exponentiell.</p>
+
+<div class="h">Standardisierung (Gleichteile):</div>
+<p>$P$ Produkte; $n_p$ = Nachfrage vom Produkt $p$ / $k_p$ = var. Stückkosten des Bauteils, das gerade Produkt $p$ erfüllt; $K_{fix}$ = Fixkosten je eingeführtem Bauteil. Höherwertiges Bauteil passt auch für niedrigere Produkte. (1) Produkte <u>aufsteigend</u> nach $k_p$ sortieren → Reihenfolge $\pi_1,\dots,\pi_P$. (2) Pfeil $(i,j)$, $0\le i&lt;j\le P$: <u>ein</u> Bauteil in Qualität von $\pi_j$ deckt die Positionen $i+1$ bis $j$ ab. (3) $c_{ij}=K_{fix}+k_{\pi_j}\cdot\sum_{r=i+1}^{j}n_{\pi_r}$ (4) $K_{ij}$-Tabelle: $K_{0j}=c_{0j}$; $K_{ij}=c_{ij}+\min_{h&lt;i}K_{hi}$ (= minimum aus Spalte $i$). Ergebnis = min der letzten Spalte; Weg rückwärts ablesen.</p>
+<p><b>Graph anpassen:</b> Bauteil passt nicht in Produkt → alle Pfeile streichen, die dieses Produkt mit diesem Bauteil abdecken; Bauteil nicht lieferbar → alle Pfeile streichen, die auf seiner Position enden.</p>
+<p><b>Zweites Kriterium:</b> nur lösbar, wenn beide Kriterien dieselbe Reihenfolge der Produkte ergeben.</p>
+<p><b>Mengenrabatt,</b> $c_{ij}$ mit Rabattpreis, wenn $\sum n$ des Pfeils $\ge$ Mindestmenge (geht, weil jeder Pfeil seine Menge kennt.)</p>
+<p><b>Modell:</b> ($x_{bp}=1$: Bauteil $b$ für Produkt $p$; $y_b=1$: Bauteil $b$ eingeführt; $z_b$ = var. Kosten von $b$); $\min\sum_b y_bK_{fix}+\sum_b\sum_p n_px_{bp}z_b$; $\sum_b x_{bp}=1\ \forall p$; $y_b\ge x_{bp}\ \forall b,p$; $z_b\ge x_{bp}t_p\ \forall b,p$; $x_{bp}k_p\ \forall b,p$; $x_{bp},y_b\in\{0,1\}$, $z_b\ge0$;</p>
+<p><b>Linear:</b> ZF $\sum_b K_{fix}\cdot y_b+\sum_p n_pz'_p$ mit $z'_p\ge z_b-M(1-x_{bp})\ \forall b,p$</p>
+<p><b>Prämissen:</b> nur 1 Qualitätseigenschaft, höherwertiges Teil ersetzt niedrigeres (abwärtskompatibel), nur fixe + var. Kosten (Var. steigen mit Qualität). <b>Kritik:</b> mehrere Eigenschaften, Lern/Skaleneffekte fehlen.</p>
+
+<div class="h cb">Gleichteile:</div>
+<div class="g2">
+  <span>F&amp;E:</span><span>+ keine Entwicklungskosten/Werkzeuge für Zusatzteile</span>
+  <span>Beschaffung:</span><span>+ Skaleneffekte, Risk Pooling (bessere Prognose) - Höherwertige Teile nötig</span>
+  <span>Produktion:</span><span>+ Weniger Prozessvariabilität, weniger Qualitätskontrolle</span>
+  <span>Distribution:</span><span>+ weniger Ersatzteile, weniger Reklamationen - systematisches Risiko (Rückruf)</span>
+  <span>Absatz:</span><span>- zu ähnliche Produkte, schlechtere Eigenschaften</span>
+</div>
+<p>Absatz will viele Varianten ↔ Produktion wenige → außen individualisieren, innen standardisieren (Gleichteile, Modularisierung, Postponement).</p>
+
+<div class="h">Layout (quadr. Zuordnungsproblem):</div>
+<p>OE = Organisationseinheit (Werkstatt, Abteilung), $h,i$; Plätze $j,k$; $t_{hi}$ = Transportmenge von OE $h$ nach $i$; $d_{jk}$ = Distanz Platz $j$-$k$; $x_{hj}=1$: OE $h$ auf Platz $j$.</p>
+<p>$\min\sum_h\sum_i\sum_j\sum_k t_{hi}d_{jk}x_{hj}x_{ik}$; $\sum_h x_{hj}=1\ \forall j$; $\sum_j x_{hj}=1\ \forall h$; $x_{hj}\in\{0,1\}\ \forall h,j$.</p>
+<p><b>Konstruktionsverfahren:</b> (1) je OE: Menge von + zu (Zeilen+Spaltensumme der Mengenmatrix) → OEs <u>absteigend</u> sortieren. (2) je Platz: Summe der Distanzen zu allen Plätzen → <u>aufsteigend</u> sort. (3) OE mit größter Menge → Platz mit kleinster Distanzsumme, dann die zweite usw. (Gleichstand: klein. Num. wählen)</p>
+<p><b>Kosten:</b> $K=\sum t_{hi}\cdot d(\text{Platz}_h,\text{Platz}_i)$; bei sym. $d$ je Paar:</p>
+<div class="tb">
+  <span>Paar</span><span>$t_{hi}+t_{ih}$</span><span>Plätze</span><span>$d$</span><span>Kosten</span>
+  <span>1-3</span><span>6+10=16</span><span>B-D</span><span>2</span><span>32</span>
+  <span>1-4</span><span>3+5=8</span><span>B-A</span><span>3</span><span>24</span>
+  <span>⋮</span><span>⋮</span><span>⋮</span><span>⋮</span><span>$\Sigma=K$</span>
+</div>
+<p><b>Zweiertausch,</b> z.B. 1↔3: nur Paare mit 1 <u>oder</u> 3 neu rechnen $\Delta K=K_{neu}-K_{alt}$; $\Delta K&lt;0$ → tauschen; wiederholen bis kein $\Delta K&lt;0$ → lokal optimal</p>
+<p><b>Raster:</b> $d$ = Anzahl überschrittener Grenzen = |Zeilendiff.| + |Spaltendiff.| (keine Diagonale); zentrale Plätze haben die kleinste Summe.</p>
+<p><b>Mehrere Plätze:</b> Anlage in $k$ Teilanlagen aufteilen, zwischen ihnen sehr große Menge $M$ (hält sie zsm.), externe Flüsse aufteilen. | <b>Kostensatz:</b> konstanter Kostensatz ändert das Optimum nicht; neu rechnen nur bei nicht proportionalen Kosten (dann $f(d)$ statt $d$, gleiches Verfahren aber)</p>
+<p><b>Zusatz NB:</b> $\sum_j\sum_k d_{jk}x_{2j}x_{ik}\le D\ \forall i$: Team 2 nah an allen | $\sum d_{jk}x_{hj}x_{ik}\le D$ für $t_{hi}&gt;0$: Kooperierende nah | $\sum_{h\in I}\sum_{j\in J}x_{hj}\le N$: max $N$ aus Gruppe $I$ in Büros $J$ | $\sum t_{hi}x_{h1}x_{i4}\le T$: max. Verkehr Büro 1→4.</p>
+<p><b>Werkstattfertigung</b> (gleiche Maschinen zsm.): + flexibel - lange Wege | <b>Fließbandfertigung</b> (nach Arbeitsfolge): + kurze Wege, Arbeitsteilung, - unflex.</p>
+
+<div class="h">Fließbandabstimmung:</div>
+<p>$t_i$ = Zeit, Arbeitsgang $i$; $c$ = Taktzeit (max. Zeit je Station); $m$ = Stationenzahl; $T$ = Planungszeitraum, $P=T/c$ = Produktionsmenge,</p>
+<p>$c\ge\max t_i$; $m\ge\lceil\sum t_i/c\rceil$ (LB, <u>aufrunden</u>); $c\ge\max\{t_{max},\sum t_i/m\}$. Stationen $=\lceil\sum t_i/c\rceil$ ⇒ optimal</p>
+<p><b>Ziele:</b> bei geg. $m$ min $c$ (mehr Output/Erlös) | bei geg. $c$ min $m$ (Investition, Personal).</p>
+<p><b>Warum:</b> MaxPW/MaxF: viele Nachfolger früh → später mehr Auswahl; MaxTime: Große zuerst, Kleine füllen Lücken.</p>
+<p>MaxTime $t_i$ | MinTaskNo. kleinste Nr. $i$ zuerst | MaxIF Anzahl <u>direkter</u> Nachfolger | MaxF Anzahl aller Nachfolger. | MaxPW Positionsgewicht $t_i+\sum$ Zeiten aller Nachf.</p>
+<p><b>Ablauf:</b> Prioritätsliste = alle Arbeitsgänge nach Regelwert <u>absteigend</u> (Gleichstand: Tiebreaker). Stationen öffnen … Stat. | (Restzeit) | einplanbar (passt) | Wahl</p>
+<p><b>U-Linie:</b> einplanbar, wenn alle Vorg. <u>oder</u> alle Nachf. zugeordnet. <b>S-Linie:</b> Band mit zwei Kehren; eine Stat. darf Arbeitsgänge von zwei nebeneinander liegenden Bandabschnitten bekommen; Mindestzahl über $\lceil\sum t_i/c\rceil$ begründen.</p>
+<p><b>Zulässig?</b> linear: Alle Vorg. in früherer oder gleicher Stat. | U: Alle Vorg. <u>oder</u> alle Nachf. in gleicher oder früherer Stat. | Jede Stationszeit $\le c$ | <b>Modell:</b> ($x_{ik}=1$: Arbeitsgang $i$ an Station $k$; $V_i$ = Vorgänger von $i$; $n$ = letzter Arbeitsgang): $\min\sum_k k\,x_{nk}$; $\sum_k x_{ik}=1\ \forall i$; $\sum_k k\,x_{jk}\le\sum_k k\,x_{ik}\ \forall i,j\in V_i$; $\sum_i t_ix_{ik}\le c\ \forall k$; $x_{ik}\in\{0,1\}\ \forall i,k$.</p>
+<p><b>Zusatz NB:</b> 3 &amp; 4 gleiche Station: $x_{3k}=x_{4k}\ \forall k$ | 5 an Station 2 oder 3: $x_{52}+x_{53}=1$ | Station 2 max. 2 Vorgänge: $\sum_i x_{i2}\le2$ | 2&amp;6 nicht zsm.: $x_{2k}+x_{6k}\le1\ \forall k$ | Station 1 nur 6 ZE: $\sum_i t_ix_{i1}\le6$.</p>
+<p class="cb"><b>Begriffe:</b> Auflageintervall = Taktzeit; DLZ = $\sum$ zeitliche Stationslängen. | Auflageintervall↑: Produktivität↓, DLZ↑ | Stationsgrenzen↑: Prod. =, DLZ↑ | Bandgeschw.↓: Prod.↓, DLZ↑</p>
+
+<div class="h">Prozessdesign: EPK &amp; Prozessflussanalyse</div>
+<p><b>EPK</b> (ereignisgesteuerte Prozesskette): <b>Ereignis</b> (⬡, Zustand, keine Zeit/Kosten, keine Entscheidung) | <b>Funktion</b> (▭, Tätigkeit, kostet Zeit/Geld, trifft Entscheidungen) Start u. Ende mit Ereignis (Mehrere Endereignisse erlaubt) Ereignis und Funktion abwechselnd; je Element genau ein Pfeil rein/raus, sonst Konnektor; nach einem Ereignis kein Verzweigung mit OR/XOR. Konnektoren: ∧ (UND) alle parallel, ∨ (ODER) eine oder mehrere, XOR (exklusives ODER) genau einer.</p>
+<p><b>Muster:</b> Funktion „X prüfen“ → XOR → Ereignis „X ok“ / „X nicht ok“. <b>Schleife:</b> XOR-Join <u>vor</u> der Funktion, zu der zurückgesprungen wird; XOR-Split nach der prüfenden Funktion.</p>
+<p><b>Prozessfluss:</b> Belegzeit je Auftrag = Bearbeitungs- + Rüstzeit (Rüstzeit je Auftrag = Anzahl Rüstvorg. × Rüstzeit) Rate (Aufträge/h) = 1/Belegungszeit; $n$ parallele Maschinen: $n$·Rate. <u>Engpass</u> = Schritt mit kleinster Rate; diese bestimmt die Rate des ges. Prozesses; Takt = 1/Rate. | Durchlaufzeit (DLZ) eines Auftrags = $\sum$ Belegungszeiten + Wartezeiten.</p>
+<p>Stückkosten $=\sum k_{var}+\frac{\sum K_{fix}}{\text{Jahresmenge}}$; Jahresmenge = Arbeitszeit × Engpassrate (nicht über DLZ!) × Stück/Auftr.</p>
+<p><b>Parallele Maschinen:</b> Raten addieren; Aufträge im Verhältnis der Raten aufteilen. Neue Maschine lohnt nur am Engpass; danach begrenzt der nächstlangsame Schritt. <b>Gutteil</b> (fehlerfrei) $=\prod_{\text{Schritte}}(1-p)$, Gutanteile der Schritte mal nehmen. Gilt die Fehlerrate je <u>Teil</u> (z.B. je Seite) und hat ein Stück mehrere Teile: hoch Anzahl Teile: z.B. Druck 0,2% je Seite → 20 Seiten $0{,}998^{20}=$</p>
+
+<div class="h">Produktionsplanung</div>
+<p><b>PPS</b> (Produktionsplanung und Steuerung), nacheinander: Programm → Materialbedarf/Losgröße → Zeit/Kapazität (Kapazitätsabgleich, Aufträge verschieben → Steuerung.</p>
+<p><b>Auftragsarten:</b> MTS (Lager) → DTO → ATO → MTO → ETO (ab Entwicklung auf Auftrag); MTS/DTO push, Rest pull.</p>
+<p><b>LP-grafisch</b> ($d_1,d_2$ = DB je Stück): NB als Geraden über Achsenschnittpunkte, zulässigen Bereich schraffieren. ZF Gerade $x_2=\frac{DB}{d_2}-\frac{d_1}{d_2}x_1$ parallel nach außen schieben → letzte Ecke, Schnittpunkt ausrechnen, DB angeben. ZF parallel zu NB? → mehrere Optima; ohne NNB ggf. unbeschränkt. (nicht neg. Bed.)</p>
+<p><b>Mehrperiodenmodell</b> ($x_{jt}$ Produktion, $y_{jt}$ Absatz, $l_{jt}$ Lager von Produkt $j$ in $t$; $p$ Preis, $k$ Stückkosten, $c$ Lagerkosten/Stück; $a_{ij}$ Kapazitätsbedarf, $C_{it}$ Kapazität von Ressource $i$; $b_{jt}$ max. Absatz; $L$ Lagerkapazität): $\max\sum_j\sum_t(p_{jt}y_{jt}-k_{jt}x_{jt}-c_{jt}l_{jt})$; $\sum_j a_{ij}x_{jt}\le C_{it}\ \forall i,t$; $\sum_j a^L_jl_{jt}\le L\ \forall t$; $l_{j,t-1}+x_{jt}-y_{jt}=l_{jt}\ \forall j,t$; $y_{jt}\le b_{jt}\ \forall j,t$; $l_{j0}=l^{anf}_j$, $l_{jT}=l^{end}_j$; $x_{jt},y_{jt},l_{jt}\ge0\ \forall j,t$.</p>
+<p><b>Erweiterungen:</b> Anmieten: $\bar c_{it}\le\bar C^{max}_{it}$, Kapazität $\le C_{it}+\bar c_{it}$, ZF $-m_{it}\bar c_{it}$ | Lagerausbau: $v_t\in\{0,1\}$ Baubeginn $\sum_{\tau\le t-3}v_\tau\le1$, Lagerkapazität $L+L'\sum_{\tau\le t-3}v_\tau$, ZF $-\bar c_tv_t$ | Mindestbestand: $l_{jt}\ge l^{min}_j$ („nach Möglichkeit“ = harte NB, Tutorium).</p>
+<p><b>Gozinto-Graph</b> (Pfeilzahl = Stück je übergeordneter Einheit): Bedarf an Teil = Primärbedarf (Endprodukte) × Pfeilzahlen entlang des Pfads, über alle Pfade summieren (Sekundärbedarf)</p>
+<p><b>Brutto-Netto:</b> Nettobedarf = Bruttobed. + Reservierungen − Lageranfangsbestand + Sicherheitsbestand − geplanter Lagerzugang (nicht neg.) Lageranfangsbest. ab Periode 2 = Endbestand Vorperiode (meist = Sicherheitsbestand). Bruttobedarf eines Teils = Los des übergeordneten Teils × Pfeilzahl. Rückgabe (z.B. Ausstellungsstück) = geplanter Lagerzugang</p>
+</div>
+
+<!-- =================== GRÜNE SCHICHT = RÜCKSEITE =================== -->
+<div class="layer green" id="L-green">
+<p><b>Zeitverschiebung:</b> Bedarfsperiode = Periode des übergeordneten Teils − dessen Durchlaufzeit + Vorlaufzeit des Teils. Negative Periode = vor Planungsbeginn (zulässig). Aus Tabelle ablesen: steht der Wert beim Kind $k$ Perioden früher, ist die Verschiebung $k$ (kann je Stufe verschieden sein).</p>
+<p><b>Effekt der Losbildung:</b> Lose oben → unten „klumpiger“ Bedarf, schaukelt sich über die Stufen auf → hohe Bestände, Kapazitätsspitzen; Stufenweise Optimierung insg. nicht optimal.</p>
+<p><b>Wagner-Whitin:</b> zero-Inventory-Property: nur produz. wenn Lager leer → ein Los deckt immer ganze Periodenbedarfe $r_{ij}=f+c\sum_{t=i+1}^{j-1}b_t(t-i)$ (Los in Periode $i$ deckt $i$ bis $j-1$; $f$ Rüstkosten, $c$ Lagerkosten je ME und Periode); dann kürzester Weg wie bei Standardisierung ($F_1=0$, $F_j=\min_{i&lt;j}(F_i+r_{ij})$, Ergebnis $F_{T+1}$)</p>
+
+<div class="h">Maschinenbelegung</div>
+<p>$C_i$ = Fertigstellungszeitpunkt, $d_i$ = Liefertermin von Auftrag $i$. $F_{max}$ = Zykluszeit (Ende des Auftrags) | $F_{sum}=\sum C_i$ | $L_{max}=\max(C_i-d_i)$ (größte Verspät.)</p>
+<p>FCFS (first come first served) | SPT (shortest processing time: kürzeste zuerst) | LPT (Longest p.t.: längste zuerst) | EDD (earliest Due Date: frühester Liefertermin zuerst). <b>Regel → Ziel:</b> SPT → $F_{sum}$, EDD → $L_{max}$ (bei einer Maschine optimal) | LPT → Auslastung, parallele Maschinen (Große zuerst, Kleine füllen Lücken)</p>
+<p><b>Johnson</b> (Flow-shop, 2 Maschinen M1 → M2, min $F_{max}$; Prämissen: 2 Maschinen, gleiche Reihenfolge, alle ab $t=0$ da, keine Rüstzeit): Menge $I_1$ = Aufträge mit $t_{i1}\le t_{i2}$, sortiert SPD nach $t_{i1}$; $I_2$ = Rest ($t_{i1}&gt;t_{i2}$), sortiert LPT nach $t_{i2}$; Reihenfolge = erst $I_1$, dann $I_2$.</p>
+<p><b>Gantt:</b> Zeile je Maschine, Blöcke = Aufträge; Auftrag startet auf M2, wenn er auf M1 fertig und M2 frei ist. <b>Job-Shop mit Prioritätsregel:</b> $t=0$; für jede freie Maschine aus den <u>dort wartenden</u> Arbeitsschritten (vorheriger Schritt des Auftrags ist fertig) nach Regel einen wählen; $t:=$ nächster Zeitpunkt, an dem was fertig wird; wiederholen. LB für $f_{max}$: größte Summe der Zeiten auf einer Maschine bzw. eines Auftrags. <b>Optimal?</b> $F_{max}$ = Belastung der vollsten Maschine (läuft ohne Pause) ⇒ Optimal; $F_{sum}$ nicht optimal ⇒ Besseren Plan angeben.</p>
+<p><b>Neue Aufträge ab $t=15$:</b> $t=15$ als Zeitpunkt 0, nur neue planen, anhängen. Flow-shop: gleiche Maschinenfolge | Jobshop: eigene Folge je Auftrag.</p>
+
+<div class="h">Modellbausteine</div>
+<p><b>Rezept:</b> Indizes mit Bereich → Parameter → Variablen (Typ!) → ZF → NB je Satz mit ∀ → Wertebereiche; Jeder Index aufsummiert oder im ∀.</p>
+<div class="g2">
+  <span>Höchstens einer von A, B:</span><span>$y_A+y_B\le1$</span>
+  <span>genau einer von A, B:</span><span>$y_A+y_B=1$</span>
+  <span>min. einer /<br>min $k$ aus $S$:</span><span>$y_A+y_B\ge1$<br>$\sum_{i\in S}y_i\ge k$</span>
+  <span>Wenn A, dann B:</span><span>$y_A\le y_B$</span>
+  <span>Wenn A, dann nicht B:</span><span>$y_B\le1-y_A$</span>
+  <span>A und B nur zusammen:</span><span>$y_A=y_B$</span>
+  <span>Menge nur wenn aktiv:</span><span>$x_i\le Mv_i\ \forall j$ ($+f_iv_i$ in ZF)</span>
+  <span>Mindestmenge wenn aktiv:</span><span>$x_i\ge m_iv_i\ \forall i$</span>
+  <span>Kapazität nur wenn offen:</span><span>$\sum_j x_{ij}\le a_iy_j$ $\forall i=1,\dots,m$</span>
+  <span>Budget:</span><span>$\sum\sum c_{ij}x_{ij}\le B$ (einmal, kein ∀)</span>
+  <span>Kante verboten:</span><span>TSP $x_{ij}=0$; VRP $x_{ijk}=0\ \forall k=1,\dots,K$</span>
+  <span>direkt nach $i$ eine aus $S$:</span><span>$\sum_{j\in S}x_{ij}=1$</span>
+</div>
+<p>(je Station/Fahrzeug: ∀k anhängen) z.B. $x_{2k}+x_{6k}\le1\ \forall k=1,\dots,m$</p>
+<p>Big M = Schalter.</p>
+
+<div class="h">Standortplanung</div>
+<p>Kunden $i$ mit Koordinaten $(x_i,y_i)$ und Menge $b_i$, gesucht ein Standort $(x_s,y_s)$.</p>
+<p><b>Steiner-Weber (Luftlinie):</b> Start = Schwerpunkt: $x_0=\frac{\sum b_ix_i}{\sum b_i}$, $y_0$ analog. Iteration: $d_i=\sqrt{(x_{s-1}-x_i)^2+(y_{s-1}-y_i)^2}$, $w_i=b_i/d_i$, $x_s=\frac{\sum w_i\cdot x_i}{\sum w_i}$, $y_s=\frac{\sum w_iy_i}{\sum w_i}$. Stopp, wenn $|x_s-x_{s-1}|&lt;\alpha$ und $|y_s-y_{s-1}|&lt;\alpha$</p>
+<p>$F(x,y)=c\cdot\sum_{i\in K}\sqrt{(x_s-x_i)^2+(y_s-x_i)^2}$</p>
+<p class="cb"><b>Manhattan</b> (Rechtwinklige Wege): $F=c\sum b_i(|x-x_i|+|y-y_i|)$; $x,y$ getrennte Tabellen nach Koordinate <u>aufsteigend</u> sortieren, $b$ kummulieren, erster Ort mit Kum. $\ge B/2$ ($B=\sum b_i$). Genau $=B/2$ ⇒ ganzes Intervall bis zum nächsten optimal. $c$ ändert den optimalen Standort nicht, nur $F$.</p>
+<p><b>CFLP</b> (Standortwahl mit Kapazität; Standorte $i=1,\dots,m$, Kunden $j=1,\dots,n$; $f_i$ Fixkosten, $a_i$ Kapazität Standort $i$, $b_j$ Bedarf Kunde $j$, $c_{ij}$ Transportkosten/ME, $x_{ij}$ Menge $i\to j$, $y_i=1$ wenn $i$ offen): $\min\sum_i\sum_j c_{ij}x_{ij}+\sum_i f_iy_i$; $\sum_j x_{ij}\le a_iy_i\ \forall i$; $\sum_i x_{ij}=b_j\ \forall j$ bzw. $x_{ij}=0\ \forall i\notin S$: $\sum_{i\in S}x_{ij}=b_j$ bzw. $x_{ij}=0\ \forall i\notin S$.</p>
+<p>Fehlende Kosten: Betriebskosten (Personal, Energie), Steuern, Lager-/Umschlagkosten je ME</p>
+
+<div class="h">TSP (eine Rundreise):</div>
+<p>$n$ Orte, Start 1: $x_{ij}=1$ wenn direkt von $i$ nach $j$; $u_i$ = Position von Ort $i$ in der Tour</p>
+<p>$\min\sum c_{ij}x_{ij}$; $\sum_j x_{ij}=1\ \forall i$ (verlassen); $\sum_i x_{ij}=1\ \forall j$ (betreten); MTZ NB (verhindert Kurzzyklen): $u_i-u_j+n\,x_{ij}\le n-1\ \forall i,j=2,\dots,n$, $i\ne j$; $1\le u_i\le n-1\ \forall i\ge2$; $x_{ij}\in\{0,1\}\ \forall i,j$.</p>
+<p>$x_{ij}=1\to u_j\ge u_i+1$ ⇒ ein Kurzzyklus ohne Ort 1, z.B. 3→4→5→3, ergibt den Widerspruch $u_3&lt;u_4&lt;u_5&lt;u_3$.</p>
+<p><b>Extras:</b> $i$ direkt $j$: $x_{ij}=1$ | $i$ an Position $k$: $u_i=k$ | $i$ irgendwann vor $j$: $u_i+1\le u_j$ | max. Rüstzeit $c$: $x_{ij}=0$ wenn $c_{ij}&gt;c$ | Rüst- + Bearbeitungszeit: $\sum_i c_{ij}x_{ij}+d_j\le c'\ \forall j$ | Block $i_1,\dots,i_k$: $\sum_{i,j\in\text{Block}}x_{ij}=k-1$. Rüstzeit-TSP: assym. $c_{ij}$; Bearbeitungszeiten konstant → egal für die Reihenfolge. Nur 2er-Zyklen verbieten ($x_{ij}+x_{ji}\le1$) reicht bis $n=5$, ab $n=6$ zwei 3er-Zyklen möglich.</p>
+<p><b>Nächster Nachbar (UB):</b> vom Start immer zum nächsten unbesuchten, zurück zum Start.</p>
+<p><b>Kruskal</b> (minimaler Spannbaum, MST): Kanten nach Länge <u>aufsteigend</u>; Kante nehmen, wenn sie keinen <u>Kreis</u> schließt; bis $n-1$ Kanten.</p>
+<p><b>LB:</b> (a) MST + kürzeste Kante, die <u>nicht</u> im MST ist (b) MST ohne Startort + die 2 kürzesten Kanten am Startort (1-Baum) (c) für festen Teilpfad: Pfeillänge + MST der restlichen Orte + kürzeste Kante Pfadanfang → Rest + kürzeste Kante Pfadende → Rest | <b>Branch &amp; Bound:</b> Tiefensuche, Knoten mit kleinster LB zuerst; Ast ausloten (verwerfen), wenn LB ≥ UB; Gefundene Tour kürzer? ⇒ neue UB.</p>
+
+<div class="h">VRP (Tourenplanung: mehrere Fahrzeuge):</div>
+<p>Depot 0, Kunden $1,\dots,n$ mit Bedarf $d_i$; $K$ Fahrzeuge mit Kapazität $C$; $x_{ijk}=1$ wenn $k$ Kunde $i$ beliefert. $\min\sum_i\sum_j\sum_k c_{ij}x_{ijk}$; $\sum_k y_{ik}=1\ \forall i\ge1$; $\sum_k y_{0k}=K$; $\sum_i x_{ihk}=\sum x_{hjk}=y_{hk}\ \forall h,k$ (hin und weg, wo beliefert wird); $\sum d_iy_{ik}\le C\ \forall k$; + Kurzzyklen verbieten wie TSP, je Fahrzeug; $x_{ijk},y_{ik}\in\{0,1\}$</p>
+<p><b>Zusätze:</b> Kante 2-5 gesperrt: $x_{25k}=x_{52k}=0\ \forall k$ | Tour max. $L$: $\sum_i\sum_j c_{ij}x_{ijk}\le L\ \forall k$ | nicht mehr LKW als nötig: $\bar K=\sum_k y_{0k}$, $+M\bar K$ in ZF | nur ein LKW im Umkreis $D$: $c_{0i}y_{i1}\le D\ \forall i$.</p>
+<p><b>Als TSP lösen</b> (ohne Kapazitätsgrenze): Depot $K-1$ mal kopieren ($0'$ mit denselben Distanzen wie 0), Distanz zwischen Depot-Kopien $=\infty$ (kein leerer LKW), TSP lösen, Tour an den Kopien aufschneiden. $0\to A\to B\to 0'\to C\to 0$ = Fz.1: AB; Fz.2: C.</p>
+
+<div class="h cb">Ameisenalgorithmus</div>
+<p>($\tau_{ij}$ Pheromon, $d_{ij}$ Distanz): von Ort $i$ aus für jeden noch nicht besuchten Ort $j$: Punktwert$_j=\tau_{ij}\cdot\frac{1}{d_{ij}}$; $\Pr(j)=\text{Punktwert}_j\cdot(\sum\text{Punktwerte})^{-1}$; kummulieren in Reihenfolge der Ortsnummern → Intervalle; Zufallszahl zeigt, wohin. <u>Update</u>: nur beste Ameise, $F(x)$ = ihre Tourlänge: $\tau_{ij}\mathrel{+}=\frac{1}{F(x)}$ auf den benutzten Kanten <u>in</u> <u>Fahrtrichtung</u> (inkl. Rückfahrt); Keine Verdunstung.</p>
+
+<div class="h">Revenue Management</div>
+<p>Preis $r$, Nachfrage $y(r)=a-br$ ($a$ Marktgröße, $b$ Preisempfindlichkeit), var. Kosten $c$ je Stück. Gewinn $\Pi=(r-c)\cdot y(r)$.</p>
+<p>1. Segm. $r^*=\frac{a+bc}{2b}$, $\Pi=\frac{(a-bc)^2}{4b}$</p>
+<p>2. Segm. $r_1=\frac{2a+bc}{3b}$, $r_2=\frac{a+2bc}{3b}$, $\Pi=\frac{(a-bc)^2}{3b}$</p>
+<p>$k$ Segm. $r_i=c+\frac{(k+1-i)(a-bc)}{(k+1)b}$, $\Pi=\frac{k}{k+1}\frac{(a-bc)^2}{2b}$</p>
+<p>Individuell je Kunde eigener Preis $\Pi=\frac{(a-bc)^2}{2b}$</p>
+<p>2 Segm. allg.: $\Pi=(r_1-c)y(r_1)+(r_2-c)(y(r_2)-y(r_1))$.</p>
+<p><b>Kapazität $C$:</b> erst ohne Kap. berechnen, prüfen ob verkaufte Menge $y(r_2)\le C$; sonst $r_2=\frac{a-C}{b}$, $r_1=\frac{a+br_2}{2b}=r_2+\frac{C}{2b}$. bei 1 Segm.: $r=\frac{a-C}{b}$. Individuell: nur die $C$ zahlungsbereitesten Kunden, $\Pi=C\left(\frac{2a-C}{2b}-c\right)$. Überschätzung indiv.: je verkauftem Stück Dreieck $\frac{1}{2b}$ zu viel → Menge · $\frac{1}{2b}$ (z.B. Bus: $48\cdot\frac14=12$)</p>
+<p><b>Voraussetzungen:</b> verderblich, Kapaz. fix, segmentierbar, geringe var. Kosten, schwankende Nachfrage, Preise anpassbar</p>
+</div>
+
+</div><!-- /sheet -->
+</div><!-- /wrap -->
+
+<script>
+const PT = 96/72; // px pro pt
+function fits(){
+  for (const id of ['L-red','L-green']){
+    const el=document.getElementById(id);
+    if (el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1) return false;
+  }
+  return true;
+}
+function fitText(){
+  // größte Schrift ab 9pt abwärts (0,1-pt-Schritte), bei der beide Schichten ohne Überlauf passen (Handschrift: bis 5,5pt).
+  // Reicht das nicht, wird nur die Zeilenhöhe (für beide Schichten gleich) etwas verringert.
+  const root=document.documentElement.style;
+  let best=null, lh=1.15;
+  root.setProperty('--lh', lh);
+  for(let f=90; f>=55; f--){ root.setProperty('--fs',(f/10)+'pt'); if(fits()){best=f/10;break;} }
+  if(best===null){ best=5.5; root.setProperty('--fs','5.5pt');
+    for(lh=1.12; lh>=1.0 && !fits(); lh=Math.round((lh-0.02)*100)/100) root.setProperty('--lh',lh); }
+  const ok=fits();
+  document.body.dataset.fs=best; document.body.dataset.lh=lh; document.body.dataset.fit=ok?'ok':'overflow';
+  const st=document.getElementById('status');
+  if(st){ st.dataset.base=st.dataset.base||st.textContent;
+    st.textContent=st.dataset.base+'  ·  Schrift '+String(best).replace('.',',')+' pt'+(ok?'':'  ·  ACHTUNG: Überlauf'); }
+}
+function handwrite(){
+  // Seed-Zufall, damit Bildschirm und Druck identisch sind; jeder Buchstabe 50 % Kalam / 50 % Caveat
+  let seed=20261211;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const mathOK=/[A-Za-z0-9ÄÖÜäöüß]/;
+  for(const L of document.querySelectorAll('.layer')){
+    const w=document.createTreeWalker(L,NodeFilter.SHOW_TEXT);
+    const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+    for(const n of nodes){
+      const inMath=!!n.parentElement.closest('.katex');
+      if(n.parentElement.closest('.katex-mathml'))continue;
+      const t=n.nodeValue; if(!t.trim())continue;
+      const frag=document.createDocumentFragment(); let buf='';
+      for(const ch of t){
+        const ok = inMath ? mathOK.test(ch) : !/\s/.test(ch);
+        if(!ok){buf+=ch;continue;}
+        if(buf){frag.appendChild(document.createTextNode(buf));buf='';}
+        const sp=document.createElement('span');
+        sp.className = rnd()<0.5?'hk':'hc';
+        sp.style.top=((rnd()-0.5)*0.08).toFixed(3)+'em';
+        sp.textContent=ch; frag.appendChild(sp);
+      }
+      if(buf)frag.appendChild(document.createTextNode(buf));
+      n.parentNode.replaceChild(frag,n);
+    }
+  }
+}
+// Zoom: "Ganze Seite" passt das A4-Blatt in die Breite, 100 %/200 % zum Lesen (dann seitlich scrollen)
+let ZOOM='fit';
+function layoutZoom(){
+  const sh=document.getElementById('sheet'), w=document.getElementById('wrap');
+  const W=sh.offsetWidth, H=sh.offsetHeight, avail=document.documentElement.clientWidth-16;
+  const s = ZOOM==='fit' ? Math.min(1, avail/W) : ZOOM;
+  sh.style.transform='scale('+s+')';
+  w.style.width=(W*s)+'px'; w.style.height=(H*s)+'px';
+}
+function setZoom(z){
+  ZOOM=z; for(const [id,v] of [['z-fit','fit'],['z-1',1],['z-2',2]]) document.getElementById(id).classList.toggle('on',v===z);
+  layoutZoom();
+}
+window.addEventListener('resize',layoutZoom);
+function setView(v){
+  const s=document.getElementById('sheet');
+  const cyan=document.body.classList.contains('cyan');
+  s.style.filter = v==='red' ? 'url(#f-red)' : v==='green' ? (cyan?'url(#f-cyan)':'url(#f-green)') : 'none';
+  for(const k of ['none','red','green']) document.getElementById('b-'+k).classList.toggle('on',k===v);
+  window.__view=v;
+}
+function setCyan(on){
+  document.body.classList.toggle('cyan',on);
+  document.getElementById('b-green').textContent = on ? 'Cyan-Brille' : 'Grüne Brille';
+  const st=document.getElementById('status');
+  st.dataset.base = on
+    ? 'Rote Brille → man liest die cyane Schicht (Rückseite); Cyan-Brille → man liest die rote Schicht (Vorderseite).'
+    : 'Rote Brille → man liest die grüne Schicht (Rückseite); grüne Brille → man liest die rote Schicht (Vorderseite).';
+  if(window.__view) setView(window.__view);
+  fitText();
+}
+document.addEventListener('DOMContentLoaded', async ()=>{
+  renderMathInElement(document.body,{delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+  handwrite();
+  if(document.fonts && document.fonts.ready) await document.fonts.ready;
+  fitText();
+  layoutZoom();
+  window.__ready=true;
+});
+</script>
+</body>
+</html>
