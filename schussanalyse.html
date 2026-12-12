@@ -358,9 +358,9 @@ $("btnLoad").onclick = () => { pendingReload = null; $("file").value = ""; $("fi
 $("file").onchange = async e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   try { await loadVideo(f); } catch (err) { toast("Video konnte nicht geöffnet werden."); return; }
-  toast("Bildrate wird gemessen …", 1500);
-  const fps = await measureFps();
-  videoInfo.fps = fps || 30;
+  let ff = null; try { ff = await fileFps(f); } catch (err) { ff = null; }
+  if (ff) { videoInfo.fps = ff.fps; videoInfo.fpsSrc = "Datei"; videoInfo.nFrames = ff.frames; }
+  else { toast("Bildrate wird gemessen …", 1500); const fps = await measureFps(); videoInfo.fps = fps || 30; videoInfo.fpsSrc = "gemessen"; }
   // Zuletzt gewählten Zeitlupenfaktor vorschlagen (iPhone-Zeitlupen kommen fast immer verlangsamt mit 30 Bildern/s an)
   let lastF = 1; try { lastF = +localStorage.getItem("sa-factor") || 1; } catch (e) {}
   videoInfo.factor = videoInfo.fps >= 100 ? 1 : lastF;
@@ -368,6 +368,7 @@ $("file").onchange = async e => {
     const s = pendingReload; pendingReload = null;
     if (s.videoSize !== f.size) toast("Achtung: anderes Video als bei der Analyse.", 3000);
     S = s; S.hasVideo = true; videoInfo.factor = S.factor || 1; GEO = buildGeo(S.calib);
+    if (videoInfo.fpsSrc === "Datei" && videoInfo.fps !== S.vfps) { S.vfps = videoInfo.fps; if (S.track) S.track.fps = S.vfps * (S.factor || 1); toast("Bildrate korrigiert: " + f0(S.vfps) + " Bilder/s. Für genaue Werte neu analysieren.", 3500); }
     if (S.track) { recompute(); openResults(); } else openClips(); return;
   }
   startCalibration();
@@ -383,7 +384,46 @@ function loadVideo(f) {
     V.src = url; V.load();
   });
 }
-/* Echte Bildrate messen: langsam abspielen und den Abstand der Einzelbilder ansehen */
+/* Bildrate direkt aus der Datei lesen (MP4/MOV: moov → trak → mdhd + stts). Zuverlässiger als Abspielen, v. a. auf dem iPhone. */
+async function fileFps(file) {
+  const rd = async (a, b) => new DataView(await file.slice(a, b).arrayBuffer());
+  const typ = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  // oberste Ebene nach "moov" durchsuchen
+  let pos = 0, moov = null; const end = file.size;
+  for (let k = 0; k < 64 && pos + 8 <= end; k++) {
+    const h = await rd(pos, Math.min(end, pos + 16));
+    let size = h.getUint32(0); const t = typ(h, 4); let hdr = 8;
+    if (size === 1) { size = h.getUint32(8) * 4294967296 + h.getUint32(12); hdr = 16; } else if (size === 0) size = end - pos;
+    if (size < 8) break;
+    if (t === "moov") { if (size > 200e6) return null; moov = await rd(pos + hdr, pos + size); break; }
+    pos += size;
+  }
+  if (!moov) return null;
+  const boxes = (dv, a, b, cb) => { let o = a; while (o + 8 <= b) { let sz = dv.getUint32(o), hd = 8; const t = typ(dv, o + 4); if (sz === 1) { sz = dv.getUint32(o + 8) * 4294967296 + dv.getUint32(o + 12); hd = 16; } else if (sz === 0) sz = b - o; if (sz < 8 || o + sz > b) break; cb(t, o + hd, o + sz); o += sz; } };
+  let best = null;
+  boxes(moov, 0, moov.byteLength, (t, a, b) => {
+    if (t !== "trak") return;
+    let vide = false, ts = 0, stts = null;
+    const walk = (a2, b2) => boxes(moov, a2, b2, (t2, c, d) => {
+      if (t2 === "mdia" || t2 === "minf" || t2 === "stbl") walk(c, d);
+      else if (t2 === "hdlr" && typ(moov, c + 8) === "vide") vide = true; // minf enthält ein zweites hdlr ("alis") – das nicht beachten
+      else if (t2 === "mdhd") ts = moov.getUint8(c) === 1 ? moov.getUint32(c + 20) : moov.getUint32(c + 12);
+      else if (t2 === "stts") { const n = moov.getUint32(c + 4), e = []; for (let i = 0; i < n && c + 8 + i * 8 + 8 <= d; i++) e.push([moov.getUint32(c + 8 + i * 8), moov.getUint32(c + 12 + i * 8)]); stts = e; }
+    });
+    walk(a, b);
+    if (!vide || !ts || !stts || !stts.length) return;
+    // gewichteter Median der Bilddauer
+    const tot = stts.reduce((x, e) => x + e[0], 0); if (!tot) return;
+    const srt = [...stts].filter(e => e[1] > 0).sort((x, y) => x[1] - y[1]); let acc = 0, med = srt.length ? srt[0][1] : 0;
+    for (const e of srt) { acc += e[0]; if (acc >= tot / 2) { med = e[1]; break; } }
+    if (!med) return;
+    let fps = ts / med;
+    for (const std of [24, 25, 30, 50, 60, 100, 120, 240]) if (Math.abs(fps / std - 1) < 0.04) fps = std;
+    if (!best || tot > best.frames) best = { fps, frames: tot };
+  });
+  return best && best.fps > 1 && best.fps < 2000 ? best : null;
+}
+/* Echte Bildrate messen: langsam abspielen und den Abstand der Einzelbilder ansehen (nur, wenn die Datei nichts verrät) */
 function measureFps() {
   return new Promise(async res => {
     if (!("requestVideoFrameCallback" in V)) { res(0); return; }
@@ -425,6 +465,7 @@ const CAL_STEPS = [
   { k: "rect", t: "Rechteck auf dem Spielfeld", d: "Tippe die 4 Ecken eines Rechtecks auf dem Feld an, dessen Maße du kennst, z. B. die Spielfeldecken. Reihenfolge egal. Beim Halten erscheint eine Lupe." },
   { k: "goal", t: "Tor", d: "Tippe den linken und rechten Torpfosten an, genau auf Höhe der Torlinie (Innenkante)." },
   { k: "ball", t: "Ball an der Dreierreihe", d: "Tippe in die Mitte des Balls, der an der Dreierreihe liegt. Mit dem Regler passt du den Kreis an seine Größe an." },
+  { k: "block", t: "Störpunkte (optional)", d: "Tippe auf Stellen, die wie ein Ball aussehen, aber keiner sind, z. B. den Elfmeterpunkt. Dort sucht die App nie nach dem Ball. Gibt es keine, einfach Weiter." },
   { k: "check", t: "Prüfen", d: "So sieht die App den Tisch von oben. Tor, Ball und Stange sollten gerade und maßstabsgetreu wirken." }
 ];
 let CAL = null; // {step, pts:{rect:[],goal:[],ball:null}, ballR, rectW, rectL, preset, frameT}
@@ -433,7 +474,7 @@ let calFit = { s: 1, ox: 0, oy: 0, w: 0, h: 0 };
 let frameCanvas = document.createElement("canvas"); // Vollbild des Standbilds
 
 function startCalibration(fromSetup) {
-  CAL = { step: 0, pts: { rect: [], goal: [], ball: null }, ballR: 0.02, rectW: 680, rectL: 1200, preset: "feld", frameT: Math.min(1, (videoInfo.dur || 2) * 0.1), name: "" };
+  CAL = { step: 0, pts: { rect: [], goal: [], ball: null, block: [] }, ballR: 0.02, rectW: 680, rectL: 1200, preset: "feld", frameT: Math.min(1, (videoInfo.dur || 2) * 0.1), name: "" };
   const setups = SETUPS.list();
   show("sCal"); calRender(); grabFrame(CAL.frameT);
   if (fromSetup) applySetup(fromSetup);
@@ -441,9 +482,9 @@ function startCalibration(fromSetup) {
 }
 function applySetup(su) {
   const c = su.calib;
-  CAL.pts.rect = c.rect.map(p => [...p]); CAL.pts.goal = c.goal.map(p => [...p]); CAL.pts.ball = [...c.ball];
+  CAL.pts.rect = c.rect.map(p => [...p]); CAL.pts.goal = c.goal.map(p => [...p]); CAL.pts.ball = [...c.ball]; CAL.pts.block = (c.block || []).map(p => [...p]);
   CAL.ballR = c.ballR; CAL.rectW = c.rectW; CAL.rectL = c.rectL; CAL.preset = c.preset || "eigen"; CAL.name = su.name;
-  CAL.step = 4; calRender(); calDraw();
+  CAL.step = CAL_STEPS.findIndex(x => x.k === "check"); calRender(); calDraw();
   toast("Aufstellung geladen. Punkte prüfen und bei Bedarf verschieben.", 3000);
 }
 async function grabFrame(t) {
@@ -485,6 +526,8 @@ function calDraw(hl) {
     if (G.length === 2) { const a = n2c(G[0]), b = n2c(G[1]); c.strokeStyle = "#6cc4ff"; c.lineWidth = 3; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
     G.forEach(p => marker(c, n2c(p), "#6cc4ff", "T"));
   }
+  // Störpunkte
+  (CAL.pts.block || []).forEach(p => { const q = n2c(p); c.strokeStyle = "#ff6b6b"; c.lineWidth = 2.5; c.beginPath(); c.arc(q[0], q[1], 10, 0, 7); c.moveTo(q[0] - 7, q[1] - 7); c.lineTo(q[0] + 7, q[1] + 7); c.moveTo(q[0] + 7, q[1] - 7); c.lineTo(q[0] - 7, q[1] + 7); c.stroke(); });
   // Ball
   if (CAL.pts.ball) {
     const q = n2c(CAL.pts.ball);
@@ -509,7 +552,7 @@ function calRender() {
   $("calStepNo").textContent = "Schritt " + (CAL.step + 1) + "/" + CAL_STEPS.length;
   $("calTitle").textContent = st.t; $("calText").textContent = st.d;
   const ex = $("calExtra"); ex.innerHTML = "";
-  $("calUndo").style.visibility = ["rect", "goal", "ball"].includes(st.k) ? "visible" : "hidden";
+  $("calUndo").style.visibility = ["rect", "goal", "ball", "block"].includes(st.k) ? "visible" : "hidden";
   $("calNext").textContent = st.k === "check" ? "Schüsse suchen" : "Weiter";
   if (st.k === "frame") {
     const setups = SETUPS.list();
@@ -517,8 +560,8 @@ function calRender() {
       <div class="row tiny num" style="justify-content:space-between"><span id="calT">${tfmt(CAL.frameT)}</span><span>${tfmt(videoInfo.dur || 0)}</span></div>` +
       (setups.length ? `<div style="height:8px"></div><div class="fld">Gespeicherte Aufstellung verwenden<select id="calSetup"><option value="">– neu kalibrieren –</option>${setups.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("")}</select></div>` : "");
     const fps = videoInfo.fps || 0, hi = fps >= 100;
-    ex.insertAdjacentHTML("afterbegin", `<div class="row wrapr" style="gap:6px;margin-bottom:8px"><span class="chip ${hi ? "g" : "w"} num">${fps ? f0(fps) + " Bilder/s" : "Bildrate unbekannt"}${hi ? " · Zeitlupe-Original ✓" : ""}</span></div>` +
-      (hi ? "" : `<div class="tiny" style="margin-bottom:6px">iPhone-Zeitlupen kommen beim Import verlangsamt mit 30 Bildern/s an – alle Bilder sind trotzdem drin. Bei 240-FPS-Zeitlupe ×8 wählen, bei 120 FPS ×4, bei normalem Video „Normal“.</div>
+    ex.insertAdjacentHTML("afterbegin", `<div class="row wrapr" style="gap:6px;margin-bottom:8px"><span class="chip ${hi ? "g" : "w"} num">${fps ? f0(fps) + " Bilder/s" : "Bildrate unbekannt"}${videoInfo.fpsSrc === "Datei" ? " (aus Datei)" : videoInfo.fpsSrc === "gemessen" ? " (geschätzt)" : ""}${hi ? " · Zeitlupe-Original ✓" : ""}</span></div>` +
+      (hi ? "" : `<div class="tiny" style="margin-bottom:6px">Für Zeitlupen das Original nehmen: beim Auswählen des Videos unten links auf „Optionen“ → „Aktuell“. Dann kommen 120 oder 240 Bilder/s an. Kommt eine verlangsamt gespeicherte Zeitlupe an (das Video läuft langsam), bei 240 FPS ×8 wählen, bei 120 FPS ×4. Normales Video: „Normal“.</div>
       <div class="seg" id="calFac" style="margin-bottom:10px"><button data-f="1">Normal</button><button data-f="2">×2</button><button data-f="4">×4</button><button data-f="8">×8</button></div>`));
     const fb = ex.querySelectorAll("#calFac button"), uf = () => fb.forEach(b => b.classList.toggle("on", +b.dataset.f === (videoInfo.factor || 1)));
     fb.forEach(b => b.onclick = () => { videoInfo.factor = +b.dataset.f; try { localStorage.setItem("sa-factor", videoInfo.factor); } catch (e) {} uf(); }); uf();
@@ -565,7 +608,7 @@ function calRender() {
   calDraw();
 }
 function calibFromCAL() {
-  return { rect: CAL.pts.rect.map(p => [...p]), goal: CAL.pts.goal.map(p => [...p]), ball: CAL.pts.ball ? [...CAL.pts.ball] : null, ballR: CAL.ballR, rectW: CAL.rectW, rectL: CAL.rectL, preset: CAL.preset, vw: frameCanvas.width, vh: frameCanvas.height, frameT: CAL.frameT, ballCol: sampleBall() };
+  return { rect: CAL.pts.rect.map(p => [...p]), goal: CAL.pts.goal.map(p => [...p]), ball: CAL.pts.ball ? [...CAL.pts.ball] : null, block: (CAL.pts.block || []).map(p => [...p]), ballR: CAL.ballR, rectW: CAL.rectW, rectL: CAL.rectL, preset: CAL.preset, vw: frameCanvas.width, vh: frameCanvas.height, frameT: CAL.frameT, ballCol: sampleBall() };
 }
 function sampleBall() {
   if (!CAL.pts.ball || !frameCanvas.width) return null;
@@ -612,7 +655,8 @@ function autoBallRadius(p) { // Ball-Radius aus dem Bild schätzen (Region um de
 /* Zeiger auf dem Kalibrierbild: tippen = Punkt setzen, ziehen = verschieben, Lupe */
 let drag = null;
 calCv.addEventListener("pointerdown", e => {
-  const st = CAL_STEPS[CAL.step].k; if (!["rect", "goal", "ball"].includes(st)) return;
+  const st = CAL_STEPS[CAL.step].k; if (!["rect", "goal", "ball", "block"].includes(st)) return;
+  if (!CAL.pts.block) CAL.pts.block = [];
   e.preventDefault(); calCv.setPointerCapture(e.pointerId);
   const r = calCv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const arr = st === "ball" ? null : CAL.pts[st];
@@ -620,10 +664,12 @@ calCv.addEventListener("pointerdown", e => {
   const all = [];
   CAL.pts.rect.forEach((p, i) => all.push({ k: "rect", i, p })); CAL.pts.goal.forEach((p, i) => all.push({ k: "goal", i, p }));
   if (CAL.pts.ball) all.push({ k: "ball", i: 0, p: CAL.pts.ball });
+  CAL.pts.block.forEach((p, i) => all.push({ k: "block", i, p }));
   let best = null, bd = 26;
   all.filter(o => o.k === st).forEach(o => { const q = n2c(o.p), dd = Math.hypot(q[0] - x, q[1] - y); if (dd < bd) { bd = dd; best = o; } });
   if (best) drag = best;
   else if (st === "ball") { CAL.pts.ball = c2n(x, y); drag = { k: "ball", i: 0, newBall: true }; }
+  else if (st === "block") { if (arr.length >= 8) { toast("Höchstens 8 Störpunkte."); return; } arr.push(c2n(x, y)); drag = { k: st, i: arr.length - 1 }; }
   else if (arr.length < (st === "rect" ? 4 : 2)) { arr.push(c2n(x, y)); drag = { k: st, i: arr.length - 1 }; }
   else { toast(st === "rect" ? "Schon 4 Punkte – zum Ändern einen Punkt ziehen." : "Schon 2 Pfosten – zum Ändern ziehen."); return; }
   calMove(x, y);
@@ -653,7 +699,7 @@ function calMove(x, y) {
 }
 $("calUndo").onclick = () => {
   const st = CAL_STEPS[CAL.step].k;
-  if (st === "rect") CAL.pts.rect.pop(); else if (st === "goal") CAL.pts.goal.pop(); else if (st === "ball") CAL.pts.ball = null;
+  if (st === "rect") CAL.pts.rect.pop(); else if (st === "goal") CAL.pts.goal.pop(); else if (st === "ball") CAL.pts.ball = null; else if (st === "block" && CAL.pts.block) CAL.pts.block.pop();
   calDraw();
 };
 $("calBack").onclick = () => { if (CAL.step > 0) { CAL.step--; calRender(); } else { show("sHome"); renderHome(); } };
@@ -831,6 +877,12 @@ async function buildBackground(P, g, onProg, times) {
     k.seen.add(si);
   }));
   BG.bl = cl.filter(q => q.seen.size >= N * 0.75 && !(rest && Math.hypot(q.x - rest.x, q.y - rest.y) < rest.r)).map(q => ({ x: q.x, y: q.y, r: q.re * 1.6 }));
+  // vom Nutzer angetippte Störpunkte (z. B. Elfmeterpunkt): eng sperren, damit der Ball daneben noch gefunden wird
+  (g.cal && g.cal.block || []).forEach(b => {
+    const bx = b[0] * g.vw / P.k - P.x0 - 0.5, by = b[1] * g.vh / P.k - P.y0 - 0.5;
+    const jb = Math.round(by) * P.bw + Math.round(bx), re = (jb >= 0 && jb < n && P.rexp[jb]) || P.rmin;
+    BG.bl.push({ x: bx, y: by, r: Math.max(3, re * 0.55), user: 1 });
+  });
   return BG;
 }
 
@@ -891,6 +943,7 @@ function findCandidates(P, BG, d) {
     if (DBG) DBG.push({ x: cx, y: cy, sc0, ratio, isStat, re });
     // sieht aus wie der übliche Hintergrund (z. B. hell beleuchtetes Feld): kein Ball – außer an der Ruheposition
     if (dt && dm2 / dt < 0.35 && !nearRest) continue;
+    if (nearRest && ratio < 0.5) continue; // an der Ruheposition: kleine runde Flecken (Elfmeterpunkt) sind kein Ball
     // zu klein und unbewegt (Anstoßpunkt) oder große weiße Fläche
     if (ratio < 0.3 || (ratio < 0.55 && isStat) || ratio > 2.2) continue;
     acc.push({ x: cx, y: cy, re, q: Math.min(1, sc0) - Math.min(0.4, Math.abs(1 - ratio) * 0.5) - (isStat ? 0.25 : 0), kind: 1, len: 0, stat: isStat ? 1 : 0 });
@@ -937,10 +990,11 @@ function comps(m, w, h, cb, minN) {
 }
 
 /* Tracker: wählt pro Bild den plausibelsten Kandidaten */
-function makeTracker() { return { p: null, v: [0, 0], t: 0, lost: 99 }; }
+function makeTracker() { return { p: null, v: [0, 0], t: 0, lost: 99, gy: NaN, shotT: -1, shotGy: NaN }; }
 function gAt(P, x, y) { const xi = Math.round(x), yi = Math.round(y); if (xi < 0 || yi < 0 || xi >= P.bw || yi >= P.bh) return [NaN, NaN]; const j = yi * P.bw + xi; return P.roi[j] ? [P.gxb[j], P.gyb[j]] : [NaN, NaN]; }
 function trackStep(T, cands, t, P) {
   let best = null;
+  if (T.shotT >= 0 && t - T.shotT < 0.3 && GEO) cands = cands.filter(c => { const g = gAt(P, c.x, c.y); return !(fin(g[1]) && g[1] > T.shotGy + 30 && Math.abs(g[1] - GEO.rodY) <= SET.rodZone * 1.5); });
   if (T.p && T.lost < 0.35) {
     const dt = t - T.t, px = T.p[0] + T.v[0] * dt, py = T.p[1] + T.v[1] * dt;
     const spd = Math.hypot(T.v[0], T.v[1]) * dt;
@@ -949,7 +1003,7 @@ function trackStep(T, cands, t, P) {
       // unscharfe Bewegungsflecken nur, wenn der Ball gerade schnell ist oder der Fleck lang gezogen ist
       if (c.kind === 2 && !(spd > c.re * 0.8 || c.len > c.re * 2.6)) continue;
       const gate = Math.max(c.re * 3.2, spd * 1.6 + c.re * 3);
-      const d = Math.hypot(c.x - px, c.y - py);
+      const d = Math.min(Math.hypot(c.x - px, c.y - py), Math.hypot(c.x - T.p[0], c.y - T.p[1]) * 1.15); // auch nahe der letzten Position (Tempo-Schätzung kann daneben liegen)
       if (d > gate) continue;
       const cost = d / gate - c.q * 0.35 - (c.kind === 1 ? 0.15 : 0);
       if (cost < bd) { bd = cost; best = c; }
@@ -961,6 +1015,7 @@ function trackStep(T, cands, t, P) {
     if (fin(g0[1]) && Math.abs(g0[1] - GEO.rodY) <= SET.rodZone * 1.5) {
       let bd = 1e9;
       for (const c of cands) {
+        if (c.stat) continue; // ein fliegender Ball sieht nie wie der feste Hintergrund aus
         const g1 = gAt(P, c.x, c.y); if (!fin(g1[1])) continue;
         const dy = g0[1] - g1[1], dmm = Math.hypot(g1[0] - g0[0], dy);
         if (dy < 15 || dmm > 16000 * dt + 40 || Math.abs(g1[0] - g0[0]) > dy * 1.2 + 30) continue; // nach vorn, höchstens ~58 km/h, nicht zu schräg
@@ -972,6 +1027,8 @@ function trackStep(T, cands, t, P) {
     let bq = 0.3;
     for (const c of cands) {
       if (c.kind !== 1) continue;
+      // Ball nur kurz verdeckt (z. B. vom Fuß beim Einklemmen)? Dann nicht quer übers Feld springen
+      if (T.p && t - T.t < 0.12 && Math.hypot(c.x - T.p[0], c.y - T.p[1]) > c.re * 6) continue;
       const j = Math.round(c.y) * P.bw + Math.round(c.x), gy = P.gyb[j];
       const q = c.q + (fin(gy) && GEO && Math.abs(gy - GEO.rodY) <= SET.rodZone * 1.5 ? 0.25 : 0);
       if (q > bq) { bq = q; best = c; }
@@ -983,6 +1040,10 @@ function trackStep(T, cands, t, P) {
   if (best) {
     if (T.p && T.lost < 0.35) { const dt = Math.max(1e-3, t - T.t); const nv = [(best.x - T.p[0]) / dt, (best.y - T.p[1]) / dt]; T.v = [T.v[0] * 0.35 + nv[0] * 0.65, T.v[1] * 0.35 + nv[1] * 0.65]; }
     else T.v = [0, 0];
+    // schnell Richtung Tor? Dann merken, um nicht gleich wieder an die Dreierreihe zurückzuspringen
+    const gb = gAt(P, best.x, best.y);
+    if (fin(gb[1]) && fin(T.gy) && t > T.t && (T.gy - gb[1]) / (t - T.t) > 1500) { T.shotGy = T.shotT >= 0 && t - T.shotT < 0.3 && fin(T.shotGy) ? Math.min(T.shotGy, gb[1]) : gb[1]; T.shotT = t; }
+    T.gy = gb[1];
     T.p = [best.x, best.y]; T.t = t; T.lost = 0;
   } else { T.lost = T.p ? t - T.t : 99; }
   return best;
@@ -1268,10 +1329,12 @@ async function startClipAnalysis() {
     if (frames.length % 4 === 0) drawRunPreview(P, b);
   }, (x, n, miss) => { bar.style.width = (10 + x * 88) + "%"; info.textContent = `${f0(x * 100)} % · ${n} Bilder${miss ? " · " + miss + " übersprungen" : ""} · ${f0((performance.now() - t0) / 1000)} s`; });
   if (!ok || RUN.cancel) { toast("Analyse abgebrochen"); openClips(); return; }
-  S.track = { fps: vfps * fac(), frames };
+  const expect = segs.reduce((x, g) => x + (g.b - g.a), 0) * vfps;
+  S.track = { fps: vfps * fac(), frames, cover: expect > 0 ? frames.length / expect : 1 };
   S.edits = { del: {}, outcome: {}, target: {}, manual: [] };
   recompute();
-  if (SET.refine && S.shots.length) {
+  if (!SET.refine && S.track.cover < 0.5) toast(`Nur ${f0(S.track.cover * 100)} % der Bilder ausgewertet. Für genaue Werte „Genaue Nachmessung“ einschalten.`, 4500);
+  if (SET.refine && (S.shots.length || (S.clips || []).some(c => !c.del))) {
     $("runTitle").textContent = "Schüsse genau nachmessen";
     const r = await refineShots(P, BG, x => { bar.style.width = (x * 100) + "%"; }, (k, n) => { info.textContent = `Schuss ${k} von ${n} · Bild für Bild`; });
     if (!r || RUN.cancel) { toast("Analyse abgebrochen"); openClips(); return; }
@@ -1284,13 +1347,23 @@ async function startClipAnalysis() {
    Um jeden Schuss herum wird darum jedes einzelne Bild direkt angesprungen und neu verfolgt. */
 async function refineShots(P, BG, onProg, onInfo) {
   const f = fac(), vfps = S.vfps || videoInfo.fps || 30, fd = 1 / vfps, fr = S.track.frames;
-  const wins = [];
+  const raw = [], dur = V.duration || 1e9;
   for (const o of S.shots) {
     const r = fr[o.i]; if (!r || !fin(r.vt)) continue;
-    const a = Math.max(0, r.vt - SET.refBefore * f), b = Math.min(V.duration || 1e9, r.vt + SET.refAfter * f);
-    const l = wins[wins.length - 1];
-    if (l && a <= l.b) l.b = Math.max(l.b, b); else wins.push({ a, b, sg: r.sg });
+    raw.push({ a: Math.max(0, r.vt - SET.refBefore * f), b: Math.min(dur, r.vt + SET.refAfter * f), sg: r.sg });
   }
+  // Zusätzlich um jede Clip-Markierung nachmessen – falls beim Abspielen Bilder fehlten oder ein Fehlalarm erkannt wurde
+  const segs = clipSegments();
+  for (const c of (S.clips || [])) {
+    if (c.del || !fin(c.on)) continue;
+    const [ca, cb] = clipRange(c);
+    if (raw.some(w => w.a <= c.on - 0.25 * f && w.b >= c.on + 0.15 * f)) continue; // Markierung schon gut abgedeckt
+    const sgi = segs.findIndex(g => c.on >= g.a - 1e-3 && c.on <= g.b + 1e-3);
+    raw.push({ a: Math.max(ca, c.on - 0.8 * f), b: Math.min(cb, c.on + 0.5 * f), sg: sgi < 0 ? 0 : sgi });
+  }
+  raw.sort((x, y) => x.a - y.a);
+  const wins = [];
+  for (const w of raw) { const l = wins[wins.length - 1]; if (l && w.a <= l.b) l.b = Math.max(l.b, w.b); else wins.push({ ...w }); }
   if (!wins.length) return true;
   const total = wins.reduce((s, w) => s + Math.max(1, Math.round((w.b - w.a) / fd)), 0); let done = 0;
   let out = fr;
