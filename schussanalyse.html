@@ -286,6 +286,9 @@ const DEF = {
   scanSpeed: 1.5,        // Abspieltempo bei der Suche (höher = schneller, aber evtl. verpasste Schüsse)
   clipBefore: 1.5,       // echte Sekunden vor dem Schuss
   clipAfter: 0.5,        // echte Sekunden nach dem Schuss
+  anFps: 50,            // Bilder pro Sekunde bei der Analyse-Wiedergabe
+  refine: 1,             // Schussmoment Bild für Bild nachmessen (1 = an)
+  refBefore: 0.35, refAfter: 0.3, // echte Sekunden um das Lösen, die genau nachgemessen werden
   exSpeed: 1,            // Export: 1 = Echtzeit, 0.25 / 0.125 = Zeitlupe
   exOverlay: true, exAudio: true,
   ballMM: 35,
@@ -543,11 +546,14 @@ function calRender() {
     if (!g) { ex.innerHTML = '<div class="chip b">Die Punkte ergeben keine gültige Ansicht. Bitte prüfen.</div>'; return; }
     const ballMeas = g.ballMeasMM, gw = g.goalW;
     const ok = Math.abs(ballMeas / SET.ballMM - 1) < 0.25;
+    const bp = CAL.pts.ball, bri = CAL.ballR * (calibFromCAL().vw || 1), vwh = calibFromCAL();
+    const edge = bp && Math.min(bp[0] * vwh.vw, (1 - bp[0]) * vwh.vw, bp[1] * vwh.vh, (1 - bp[1]) * vwh.vh) < bri * 2.5;
     ex.innerHTML = `<div class="row wrapr" style="gap:6px;margin-bottom:8px">
         <span class="chip i num">Torbreite ${f0(gw)} mm</span>
         <span class="chip ${ok ? "g" : "w"} num">Ball ${f0(ballMeas)} mm ${ok ? "✓" : "(erwartet " + SET.ballMM + ")"}</span>
         <span class="chip i num">Ball ${f0(g.rodY)} mm vor dem Tor</span></div>
-      ${ok ? "" : '<div class="tiny" style="color:var(--warn);margin-bottom:8px">Der gemessene Ball weicht stark ab. Prüfe die Maße des Rechtecks oder die Kreisgröße.</div>'}
+      ${ok ? "" : `<div class="tiny" style="color:var(--warn);margin-bottom:8px">${ballMeas < SET.ballMM ? "Der angetippte Ball ist viel zu klein. Hast du vielleicht den Elfmeterpunkt erwischt? Der Ball ist größer und liegt direkt am Fuß der Figur." : "Der angetippte Ball ist viel zu groß."} Sonst stimmen die eingegebenen Maße des Rechtecks nicht. Beides verfälscht die Erkennung.</div>`}
+      ${edge ? '<div class="tiny" style="color:var(--warn);margin-bottom:8px">Der Ball liegt sehr nah am Bildrand. Dort kann die App ihn nicht zuverlässig sehen. Stell das Handy so, dass um die Dreierreihe etwas Spielfeld zu sehen ist.</div>' : ""}
       <div class="row"><input id="calName" class="grow" style="background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:9px 10px" placeholder="Name der Aufstellung, z. B. Stativ hinter Tor" value="${esc(CAL.name || "")}">
       <button class="btn sm" id="calSave">Speichern</button></div>`;
     $("calSave").onclick = () => {
@@ -808,7 +814,15 @@ async function buildBackground(P, g, onProg, times) {
     tmp.sort(); bgY[j] = tmp[Math.floor(N * 0.2)]; bgM[j] = tmp[N >> 1]; // 20-%-Wert: ein oft ruhender Ball landet nicht im Hintergrund
     stat[j] = wht[j] >= N * 0.8 ? 1 : 0; // fast immer weiß = feste weiße Teile (Linien, Bande)
   }
-  const BG = { bgY, bgM, stat, thrY, thrS, ballY: g.ballCol.Y, bl: [] };
+  // Der Ball liegt oft lange an derselben Stelle der Dreierreihe. Dort darf er nicht als "fester weißer Teil" verschwinden.
+  for (let j = 0; j < n; j++) if (stat[j] && P.roi[j] && fin(P.gyb[j]) && Math.abs(P.gyb[j] - g.rodY) <= SET.rodZone) stat[j] = 0;
+  let rest = null;
+  if (g.cal && g.cal.ball) {
+    const rx = g.cal.ball[0] * g.vw / P.k - P.x0 - 0.5, ry = g.cal.ball[1] * g.vh / P.k - P.y0 - 0.5;
+    const jr = Math.round(ry) * P.bw + Math.round(rx), re = (jr >= 0 && jr < n && P.rexp[jr]) || P.rmin;
+    rest = { x: rx, y: ry, r: re * 2.6 };
+  }
+  const BG = { bgY, bgM, stat, thrY, thrS, ballY: g.ballCol.Y, bl: [], rest };
   // Feste Störer (Bandenkanten, Glanzstellen), die in fast jedem Probebild als "Ball" auftauchen, auf eine Sperrliste
   const cl = [];
   samples.forEach((d, si) => findCandidates(P, BG, d).filter(c => c.kind === 1).forEach(c => {
@@ -816,7 +830,7 @@ async function buildBackground(P, g, onProg, times) {
     if (!k) { k = { x: c.x, y: c.y, re: c.re, seen: new Set() }; cl.push(k); }
     k.seen.add(si);
   }));
-  BG.bl = cl.filter(q => q.seen.size >= N * 0.75).map(q => ({ x: q.x, y: q.y, r: q.re * 1.6 }));
+  BG.bl = cl.filter(q => q.seen.size >= N * 0.75 && !(rest && Math.hypot(q.x - rest.x, q.y - rest.y) < rest.r)).map(q => ({ x: q.x, y: q.y, r: q.re * 1.6 }));
   return BG;
 }
 
@@ -864,14 +878,19 @@ function findCandidates(P, BG, d) {
     if (!an) continue;
     const cx = ax / an, cy = ay / an, ratio = an / (Math.PI * re * re);
     // gegen Hintergrund: feste weiße Teile sehen aus wie der Hintergrund
-    let dn = 0, dt = 0; const r2 = Math.max(1, re * 0.7);
+    let dn = 0, dt = 0, dm2 = 0; const r2 = Math.max(1, re * 0.7);
     for (let y = Math.max(0, Math.round(cy - r2)); y <= Math.min(bh - 1, Math.round(cy + r2)); y++)
       for (let x = Math.max(0, Math.round(cx - r2)); x <= Math.min(bw - 1, Math.round(cx + r2)); x++) {
         if ((x - cx) ** 2 + (y - cy) ** 2 > r2 * r2) continue; const j = y * bw + x; dt++;
-        if (((d[j * 4] + 2 * d[j * 4 + 1] + d[j * 4 + 2]) >> 2) - BG.bgY[j] > 25) dn++;
+        const Yj = (d[j * 4] + 2 * d[j * 4 + 1] + d[j * 4 + 2]) >> 2;
+        if (Yj - BG.bgY[j] > 25) dn++;
+        if (Yj - BG.bgM[j] > 20) dm2++;
       }
-    const isStat = dt && dn / dt < 0.35;
+    const nearRest = BG.rest && Math.hypot(cx - BG.rest.x, cy - BG.rest.y) < BG.rest.r;
+    const isStat = dt && dn / dt < 0.35 && !nearRest;
     if (DBG) DBG.push({ x: cx, y: cy, sc0, ratio, isStat, re });
+    // sieht aus wie der übliche Hintergrund (z. B. hell beleuchtetes Feld): kein Ball – außer an der Ruheposition
+    if (dt && dm2 / dt < 0.35 && !nearRest) continue;
     // zu klein und unbewegt (Anstoßpunkt) oder große weiße Fläche
     if (ratio < 0.3 || (ratio < 0.55 && isStat) || ratio > 2.2) continue;
     acc.push({ x: cx, y: cy, re, q: Math.min(1, sc0) - Math.min(0.4, Math.abs(1 - ratio) * 0.5) - (isStat ? 0.25 : 0), kind: 1, len: 0, stat: isStat ? 1 : 0 });
@@ -1243,7 +1262,7 @@ async function startClipAnalysis() {
   window._dbg = { P, BG };
   const vfps = S.vfps || videoInfo.fps || 30, frames = []; let T = makeTracker(), lastSg = -1;
   const t0 = performance.now();
-  const ok = await playPass(segs, { rate: clamp(50 / vfps, 0.0625, 1), adapt: true }, (t, sg) => {
+  const ok = await playPass(segs, { rate: clamp(SET.anFps / vfps, 0.0625, 1), adapt: true }, (t, sg) => {
     if (sg !== lastSg) { T = makeTracker(); lastSg = sg; }
     const [rec, b] = trackFrame(P, BG, T, t, sg); frames.push(rec);
     if (frames.length % 4 === 0) drawRunPreview(P, b);
@@ -1252,8 +1271,47 @@ async function startClipAnalysis() {
   S.track = { fps: vfps * fac(), frames };
   S.edits = { del: {}, outcome: {}, target: {}, manual: [] };
   recompute();
+  if (SET.refine && S.shots.length) {
+    $("runTitle").textContent = "Schüsse genau nachmessen";
+    const r = await refineShots(P, BG, x => { bar.style.width = (x * 100) + "%"; }, (k, n) => { info.textContent = `Schuss ${k} von ${n} · Bild für Bild`; });
+    if (!r || RUN.cancel) { toast("Analyse abgebrochen"); openClips(); return; }
+  }
   await DB.put(serial(S));
   openResults();
+}
+
+/* Genaue Nachmessung: beim Abspielen gehen schnelle Bilder verloren oder kommen verspätet an.
+   Um jeden Schuss herum wird darum jedes einzelne Bild direkt angesprungen und neu verfolgt. */
+async function refineShots(P, BG, onProg, onInfo) {
+  const f = fac(), vfps = S.vfps || videoInfo.fps || 30, fd = 1 / vfps, fr = S.track.frames;
+  const wins = [];
+  for (const o of S.shots) {
+    const r = fr[o.i]; if (!r || !fin(r.vt)) continue;
+    const a = Math.max(0, r.vt - SET.refBefore * f), b = Math.min(V.duration || 1e9, r.vt + SET.refAfter * f);
+    const l = wins[wins.length - 1];
+    if (l && a <= l.b) l.b = Math.max(l.b, b); else wins.push({ a, b, sg: r.sg });
+  }
+  if (!wins.length) return true;
+  const total = wins.reduce((s, w) => s + Math.max(1, Math.round((w.b - w.a) / fd)), 0); let done = 0;
+  let out = fr;
+  for (let k = 0; k < wins.length; k++) {
+    const w = wins[k]; onInfo(k + 1, wins.length);
+    const n0 = Math.max(0, Math.ceil(w.a / fd - 0.5)), n1 = Math.floor(w.b / fd - 0.5);
+    const T = makeTracker(), recs = [];
+    for (let n = n0; n <= n1; n++) {
+      if (RUN.cancel) return false;
+      const t = (n + 0.5) * fd; await seekTo(t);
+      const [rec, b] = trackFrame(P, BG, T, t, w.sg); recs.push(rec);
+      if (++done % 4 === 0) { onProg(done / total); drawRunPreview(P, b); }
+    }
+    if (recs.length < 4) continue;
+    const ra = recs[0].vt - fd / 2, rb = recs[recs.length - 1].vt + fd / 2;
+    out = out.filter(r => !(r.vt >= ra && r.vt <= rb)).concat(recs);
+  }
+  out.sort((x, y) => x.vt - y.vt);
+  S.track.frames = out; S.track.refined = true;
+  recompute();
+  return true;
 }
 
 /* ---------------- 4) Export als Gesamtvideo ---------------- */
@@ -1444,7 +1502,7 @@ function detectShots(TR, g, coarse) {
       if (dy < -35 && -dy / dt > thr && dt < 0.25) { onset = true; kind = "bahn"; }
       else if (dt >= 0.22 && Math.hypot(F[j].gx - fr.gx, F[j].gy - fr.gy) > 90) { onset = true; kind = "weg"; }
       else if (Math.hypot(F[j].gx - fr.gx, F[j].gy - fr.gy) > 90 && Math.hypot(F[j].gx - fr.gx, F[j].gy - fr.gy) / dt > thr) { onset = true; kind = "weg"; } // Ball schlagartig verschwunden, Erkennung springt woandershin
-    } else if (j >= F.length || F[j].t - fr.t >= 0.5) { onset = true; kind = "weg"; }
+    } else if (j < F.length && F[j].t - fr.t >= 0.5) { onset = true; kind = "weg"; } // Videoende: keine Aussage möglich
     if (onset) {
       // Ball kurz darauf wieder an derselben Stelle? Dann war es nur ein Aussetzer der Erkennung
       let back = false;
@@ -1464,7 +1522,12 @@ function detectShots(TR, g, coarse) {
 }
 
 function analyzeShot(TR, g, sh) {
-  const F = TR.frames, vx = TR._vx, vy = TR._vy, i = sh.i, fr = F[i], fps = TR.fps || 30;
+  const F = TR.frames, vx = TR._vx, vy = TR._vy, fps = TR.fps || 30;
+  // Lösen = letztes Bild vor dem schnellen Satz Richtung Tor (die Erkennung meldet oft 1–2 Bilder zu spät)
+  let i = sh.i;
+  while (i > 0 && F[i].f && F[i - 1].f && F[i - 1].sg === F[i].sg && fin(F[i - 1].gy) && fin(F[i].gy) &&
+    (F[i - 1].gy - F[i].gy) / Math.max(1e-4, F[i].t - F[i - 1].t) > SET.shotThr * 500) i--;
+  const fr = F[i];
   const o = { i, t: fr.t, armT: sh.armT, kind: sh.kind };
   // --- Ballführung: rückwärts bis zur Pause, die Antäuscher von der Schussbewegung trennt
   let k = i, quiet = 0, s = i, qStart = -1;
@@ -2032,7 +2095,8 @@ function openSettings() {
     <div class="sec">Clips</div>
     <div class="sgrid">${num("clipBefore", "Vor dem Schuss", 0.1, "echte s")}${num("clipAfter", "Nach dem Schuss", 0.1, "echte s")}</div>
     <div class="sec">Video</div>
-    <div class="sgrid"><label class="fld">Analyse-Auflösung<select data-k="procRes">${[480, 640, 960, 1280].map(v => `<option ${SET.procRes == v ? "selected" : ""} value="${v}">${v} px${v === 640 ? " (Standard)" : v >= 960 ? " (genauer, langsamer)" : " (schnell)"}</option>`).join("")}</select></label>
+    <div class="sgrid"><label class="fld">Genaue Nachmessung<select data-k="refine"><option value="1" ${SET.refine ? "selected" : ""}>An: jeder Schuss Bild für Bild (empfohlen)</option><option value="0" ${SET.refine ? "" : "selected"}>Aus: schneller, ungenauer</option></select></label>
+      <label class="fld">Analyse-Auflösung<select data-k="procRes">${[480, 640, 960, 1280].map(v => `<option ${SET.procRes == v ? "selected" : ""} value="${v}">${v} px${v === 640 ? " (Standard)" : v >= 960 ? " (genauer, langsamer)" : " (schnell)"}</option>`).join("")}</select></label>
       <label class="fld">Suchtempo<select data-k="scanSpeed">${[[1, "Gründlich (1×)"], [1.5, "Standard (1,5×)"], [2, "Schnell (2×)"]].map(([v, l]) => `<option ${SET.scanSpeed == v ? "selected" : ""} value="${v}">${l}</option>`).join("")}</select></label>
       <label class="fld">Such-Auflösung<select data-k="scanRes">${[400, 560, 720].map(v => `<option ${SET.scanRes == v ? "selected" : ""} value="${v}">${v} px${v === 560 ? " (Standard)" : ""}</option>`).join("")}</select></label></div>
     <div style="height:14px"></div>
