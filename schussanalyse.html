@@ -516,7 +516,7 @@ function calRender() {
     const fps = videoInfo.fps || 0, hi = fps >= 100;
     ex.insertAdjacentHTML("afterbegin", `<div class="row wrapr" style="gap:6px;margin-bottom:8px"><span class="chip ${hi ? "g" : "w"} num">${fps ? f0(fps) + " Bilder/s" : "Bildrate unbekannt"}${hi ? " · Zeitlupe-Original ✓" : ""}</span></div>` +
       (hi ? "" : `<div class="tiny" style="margin-bottom:6px">iPhone-Zeitlupen kommen beim Import verlangsamt mit 30 Bildern/s an – alle Bilder sind trotzdem drin. Bei 240-FPS-Zeitlupe ×8 wählen, bei 120 FPS ×4, bei normalem Video „Normal“.</div>
-      <div class="seg" id="calFac" style="margin-bottom:10px"><button data-f="1">Normal</button><button data-f="4">Zeitlupe ×4</button><button data-f="8">Zeitlupe ×8</button></div>`));
+      <div class="seg" id="calFac" style="margin-bottom:10px"><button data-f="1">Normal</button><button data-f="2">×2</button><button data-f="4">×4</button><button data-f="8">×8</button></div>`));
     const fb = ex.querySelectorAll("#calFac button"), uf = () => fb.forEach(b => b.classList.toggle("on", +b.dataset.f === (videoInfo.factor || 1)));
     fb.forEach(b => b.onclick = () => { videoInfo.factor = +b.dataset.f; try { localStorage.setItem("sa-factor", videoInfo.factor); } catch (e) {} uf(); }); uf();
     let tm = 0;
@@ -1110,6 +1110,8 @@ function renderClips() {
       <span class="chip ${S.vfps >= 100 || fac() > 1 ? "g" : "w"} num">${f0(S.vfps * fac())} Bilder/s echt</span>
     </div>
     <div class="card" style="padding:12px">
+      <div class="fld" style="margin-bottom:10px">Zeitlupenfaktor des Videos<div class="seg" id="clFac">${[1, 2, 4, 8].map(v => `<button data-f="${v}" class="${fac() === v ? "on" : ""}">${v === 1 ? "Normal" : "×" + v}</button>`).join("")}</div>
+        <span class="tiny">Richtig ist er, wenn „Echtzeit“ beim Schuss wie in echt aussieht. Änderbar ohne neue Suche oder Analyse.</span></div>
       <div class="row"><span class="small grow">Vor dem Schuss</span><b class="num" id="clBv">${f1(S.before)} s</b></div>
       <input type="range" id="clB" min="0.2" max="5" step="0.1" value="${S.before}">
       <div class="row"><span class="small grow">Nach dem Schuss</span><b class="num" id="clAv">${f1(S.after)} s</b></div>
@@ -1118,7 +1120,7 @@ function renderClips() {
     </div>
     <div class="row" style="gap:8px;margin-bottom:12px">
       <button class="btn grow" id="clPlay">${CL.playing ? "❚❚ Pause" : "▶︎ Abspielen"}</button>
-      <div class="seg" style="flex:1"><button data-s="0" class="${CL.slow ? "" : "on"}">Echtzeit</button><button data-s="1" class="${CL.slow ? "on" : ""}">Zeitlupe</button></div>
+      <div class="seg" id="clSpd" style="flex:1"><button data-s="0" class="${CL.slow ? "" : "on"}">Echtzeit</button><button data-s="1" class="${CL.slow ? "on" : ""}">Zeitlupe</button></div>
     </div>
     <div class="list" id="clList">${(S.clips || []).map((c, n) => clipItem(c, n)).join("") || '<div class="empty">Keine Schüsse gefunden. Mit „Schuss ergänzen“ kannst du sie selbst markieren.</div>'}</div>
     <div class="card" style="padding:12px">
@@ -1134,11 +1136,12 @@ function renderClips() {
     <div class="tiny" style="margin-top:10px">Export: ${segs.length} Abschnitt${segs.length === 1 ? "" : "e"}, zusammen ${f1(segs.reduce((s, g) => s + g.b - g.a, 0) / fac())} s in Echtzeit.</div>`;
   bindVideoNeeded();
   const upd = () => { $("clBv").textContent = f1(S.before) + " s"; $("clAv").textContent = f1(S.after) + " s"; };
+  B.querySelectorAll("#clFac button").forEach(b => b.onclick = () => setFactor(+b.dataset.f));
   $("clB").oninput = e => { S.before = +e.target.value; SET.clipBefore = S.before; saveSet(); upd(); };
   $("clA").oninput = e => { S.after = +e.target.value; SET.clipAfter = S.after; saveSet(); upd(); };
   $("clB").onchange = $("clA").onchange = () => { saveS(); renderClips(); };
   $("clPlay").onclick = () => { if (CL.playing) stopClip(); else if (CL.sel >= 0) playClip(CL.sel); else { const n = S.clips.findIndex(c => !c.del); if (n >= 0) selectClip(n, true); } };
-  B.querySelectorAll(".seg button").forEach(b => b.onclick = () => { CL.slow = b.dataset.s === "1"; renderClips(); if (CL.playing && CL.sel >= 0) playClip(CL.sel); });
+  B.querySelectorAll("#clSpd button").forEach(b => b.onclick = () => { CL.slow = b.dataset.s === "1"; renderClips(); if (CL.playing && CL.sel >= 0) playClip(CL.sel); });
   B.querySelectorAll("#clList .it").forEach(it => {
     it.onclick = e => { if (e.target.closest(".cdel")) return; selectClip(+it.dataset.n, true); };
     const del = it.querySelector(".cdel"); if (del) del.onclick = () => { const c = S.clips[+it.dataset.n]; c.del = !c.del; saveS(); renderClips(); };
@@ -1159,6 +1162,15 @@ function renderClips() {
   if ($("clAn")) $("clAn").onclick = () => { stopClip(); startClipAnalysis(); };
   if ($("clExp")) $("clExp").onclick = () => { stopClip(); openExport(); };
   if ($("clRes")) $("clRes").onclick = () => { stopClip(); recompute(); openResults(); };
+}
+/* Zeitlupenfaktor nachträglich ändern: Videozeit bleibt, echte Zeit wird neu berechnet */
+function setFactor(v) {
+  if (!(v > 0) || v === fac()) return;
+  S.factor = v; if (videoInfo) videoInfo.factor = v;
+  try { localStorage.setItem("sa-factor", v); } catch (e) {}
+  if (S.track) { S.track.frames.forEach(r => { if (fin(r.vt)) r.t = r.vt / v; }); S.track.fps = (S.vfps || 30) * v; recompute(); }
+  saveS(); const was = CL.playing; stopClip(); renderClips(); if (was && CL.sel >= 0) playClip(CL.sel);
+  toast("Zeitlupenfaktor: " + (v === 1 ? "Normal" : "×" + v));
 }
 function clipItem(c, n) {
   const [a, b] = S.hasVideo || S.dur ? clipRange(c) : [c.on, c.on];
