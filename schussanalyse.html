@@ -175,15 +175,26 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 
 <!-- ===================== Analyse läuft ===================== -->
 <section class="screen" id="sRun">
-  <div class="top"><h1>Analyse läuft</h1><span class="sp"></span></div>
+  <div class="top"><h1 id="runTitle">Analyse läuft</h1><span class="sp"></span></div>
   <div class="body"><div class="wrap">
     <canvas id="anCv"></canvas>
     <div style="height:12px"></div>
     <div class="bar"><i id="anBar"></i></div>
     <p class="small muted num" id="anInfo" style="margin:10px 0 14px">Vorbereitung …</p>
     <button class="btn wide" id="anCancel">Abbrechen</button>
+    <div id="anDone"></div>
   </div></div>
 </section>
+
+<!-- ===================== Clips ===================== -->
+<section class="screen" id="sClips">
+  <div class="top"><button class="ibtn" id="clBack" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:17px">Clips</h1><span class="sp"></span>
+    <button class="ibtn" id="clSet" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
+  <div id="clStage" style="flex:none;background:#000;position:relative"><canvas id="clCv" style="display:block;margin:0 auto"></canvas>
+    <div id="clLab" class="tiny num" style="position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;padding:3px 8px;border-radius:8px"></div></div>
+  <div class="body" style="padding-top:10px"><div class="wrap" id="clBody"></div></div>
+</section>
+<div class="sheet" id="shExp"><div class="in" id="expIn"></div></div>
 
 <!-- ===================== Ergebnis ===================== -->
 <section class="screen" id="sRes">
@@ -271,7 +282,12 @@ function invH(m) {
 /* ---------------- Einstellungen ---------------- */
 const DEF = {
   procRes: 640,          // Analyse-Auflösung (lange Seite, px)
-  recFps: 0,             // 0 = Videozeit verwenden, sonst feste Aufnahme-FPS (Zeitlupe)
+  scanRes: 560,          // Auflösung für die Schuss-Suche
+  scanSpeed: 1.5,        // Abspieltempo bei der Suche (höher = schneller, aber evtl. verpasste Schüsse)
+  clipBefore: 1.5,       // echte Sekunden vor dem Schuss
+  clipAfter: 0.5,        // echte Sekunden nach dem Schuss
+  exSpeed: 1,            // Export: 1 = Echtzeit, 0.25 / 0.125 = Zeitlupe
+  exOverlay: true, exAudio: true,
   ballMM: 35,
   shotThr: 1.5,          // m/s Richtung Tor = Schuss
   latMin: 0.08,          // m/s ab hier gilt der Ball als seitlich bewegt
@@ -327,8 +343,9 @@ async function renderHome() {
   L.innerHTML = all.map(s => {
     const sc = s.summary && fin(s.summary.score) ? Math.round(s.summary.score * 100) : "–";
     const d = new Date(s.date);
+    const n = s.shots ? s.shots.filter(x => !x.deleted).length + " Schüsse analysiert" : (s.clips || []).filter(c => !c.del).length + " Clips";
     return `<button class="it" data-id="${s.id}"><div class="sc num" style="color:${scoreCol(s.summary && s.summary.score)}">${sc}</div>
-      <div class="tx"><b>${esc(s.title || s.videoName)}</b><span>${d.toLocaleDateString("de-DE")} · ${s.shots.filter(x => !x.deleted).length} Schüsse · ${esc(s.videoName)}</span></div></button>`;
+      <div class="tx"><b>${esc(s.title || s.videoName)}</b><span>${d.toLocaleDateString("de-DE")} · ${n} · ${esc(s.videoName)}</span></div></button>`;
   }).join("");
   L.querySelectorAll(".it").forEach(b => b.onclick = () => openSaved(all.find(s => s.id === b.dataset.id)));
 }
@@ -338,10 +355,15 @@ $("btnLoad").onclick = () => { pendingReload = null; $("file").value = ""; $("fi
 $("file").onchange = async e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   try { await loadVideo(f); } catch (err) { toast("Video konnte nicht geöffnet werden."); return; }
+  toast("Bildrate wird gemessen …", 1500);
+  const fps = await measureFps();
+  videoInfo.fps = fps || 30;
+  videoInfo.factor = 1;
   if (pendingReload) {
     const s = pendingReload; pendingReload = null;
     if (s.videoSize !== f.size) toast("Achtung: anderes Video als bei der Analyse.", 3000);
-    S = s; S.hasVideo = true; buildGeo(S.calib); openResults(); return;
+    S = s; S.hasVideo = true; videoInfo.factor = S.factor || 1; GEO = buildGeo(S.calib);
+    if (S.track) { recompute(); openResults(); } else openClips(); return;
   }
   startCalibration();
 };
@@ -354,6 +376,28 @@ function loadVideo(f) {
     V.onloadeddata = () => res();
     V.onerror = () => rej(V.error);
     V.src = url; V.load();
+  });
+}
+/* Echte Bildrate messen: langsam abspielen und den Abstand der Einzelbilder ansehen */
+function measureFps() {
+  return new Promise(async res => {
+    if (!("requestVideoFrameCallback" in V)) { res(0); return; }
+    await seekTo(Math.min(0.3, (V.duration || 1) * 0.1));
+    const ts = []; let done = false;
+    const finish = () => {
+      if (done) return; done = true; V.pause(); try { V.playbackRate = 1; } catch (e) {}
+      const d = []; for (let i = 1; i < ts.length; i++) { const x = ts[i] - ts[i - 1]; if (x > 1e-5) d.push(x); }
+      d.sort((a, b) => a - b);
+      if (d.length < 3) { res(0); return; }
+      let f = 1 / d[Math.floor(d.length * 0.25)];
+      for (const std of [24, 25, 30, 50, 60, 100, 120, 240]) if (Math.abs(f / std - 1) < 0.08) f = std;
+      res(f);
+    };
+    const cb = (now, md) => { if (done) return; ts.push(md.mediaTime); if (ts.length >= 30 || V.ended) { finish(); return; } V.requestVideoFrameCallback(cb); };
+    V.requestVideoFrameCallback(cb); V.muted = true;
+    try { V.playbackRate = 0.25; } catch (e) {}
+    V.play().catch(() => finish());
+    setTimeout(finish, 1800);
   });
 }
 function seekTo(t) {
@@ -461,12 +505,18 @@ function calRender() {
   $("calTitle").textContent = st.t; $("calText").textContent = st.d;
   const ex = $("calExtra"); ex.innerHTML = "";
   $("calUndo").style.visibility = ["rect", "goal", "ball"].includes(st.k) ? "visible" : "hidden";
-  $("calNext").textContent = st.k === "check" ? "Analyse starten" : "Weiter";
+  $("calNext").textContent = st.k === "check" ? "Schüsse suchen" : "Weiter";
   if (st.k === "frame") {
     const setups = SETUPS.list();
     ex.innerHTML = `<input type="range" id="calScrub" min="0" max="1000" value="${Math.round(CAL.frameT / (videoInfo.dur || 1) * 1000)}">
       <div class="row tiny num" style="justify-content:space-between"><span id="calT">${tfmt(CAL.frameT)}</span><span>${tfmt(videoInfo.dur || 0)}</span></div>` +
       (setups.length ? `<div style="height:8px"></div><div class="fld">Gespeicherte Aufstellung verwenden<select id="calSetup"><option value="">– neu kalibrieren –</option>${setups.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("")}</select></div>` : "");
+    const fps = videoInfo.fps || 0, hi = fps >= 100;
+    ex.insertAdjacentHTML("afterbegin", `<div class="row wrapr" style="gap:6px;margin-bottom:8px"><span class="chip ${hi ? "g" : "w"} num">${fps ? f0(fps) + " Bilder/s" : "Bildrate unbekannt"}${hi ? " · Zeitlupe-Original ✓" : ""}</span></div>` +
+      (hi ? "" : `<div class="tiny" style="margin-bottom:6px">Ist das eine verlangsamt gespeicherte Zeitlupe? Dann den Faktor wählen, sonst stimmen Zeiten und Tempo nicht.</div>
+      <div class="seg" id="calFac" style="margin-bottom:10px"><button data-f="1">Normal</button><button data-f="4">Zeitlupe ×4</button><button data-f="8">Zeitlupe ×8</button></div>`));
+    const fb = ex.querySelectorAll("#calFac button"), uf = () => fb.forEach(b => b.classList.toggle("on", +b.dataset.f === (videoInfo.factor || 1)));
+    fb.forEach(b => b.onclick = () => { videoInfo.factor = +b.dataset.f; uf(); }); uf();
     let tm = 0;
     $("calScrub").oninput = e => { const t = e.target.value / 1000 * (videoInfo.dur || 0); $("calT").textContent = tfmt(t); clearTimeout(tm); tm = setTimeout(() => grabFrame(t), 60); };
     if ($("calSetup")) $("calSetup").onchange = e => { if (e.target.value !== "") applySetup(setups[+e.target.value]); };
@@ -604,7 +654,7 @@ $("calNext").onclick = () => {
   if (st === "rect" && (CAL.pts.rect.length < 4 || !(CAL.rectW > 0) || !(CAL.rectL > 0))) { toast("Bitte 4 Ecken antippen und Maße angeben."); return; }
   if (st === "goal" && CAL.pts.goal.length < 2) { toast("Bitte beide Torpfosten antippen."); return; }
   if (st === "ball" && !CAL.pts.ball) { toast("Bitte den Ball antippen."); return; }
-  if (st === "check") { const c = calibFromCAL(); if (!buildGeo(c)) { toast("Kalibrierung ungültig."); return; } startAnalysis(c); return; }
+  if (st === "check") { const c = calibFromCAL(); if (!buildGeo(c)) { toast("Kalibrierung ungültig."); return; } startScan(c); return; }
   CAL.step++; calRender();
 };
 
@@ -694,8 +744,8 @@ let RUN = null, DBG = null;
 const anCv = $("anCv"), anCtx = anCv.getContext("2d");
 $("anCancel").onclick = () => { if (RUN) RUN.cancel = true; };
 
-function prepProc(g) {
-  const sc = SET.procRes / Math.max(g.vw, g.vh);
+function prepProc(g, res) {
+  const sc = Math.min(1, (res || SET.procRes) / Math.max(g.vw, g.vh));
   const pw = Math.round(g.vw * sc), ph = Math.round(g.vh * sc), k = g.vw / pw; // k: Vollbild-px pro Proc-px
   // ROI-Maske + Torkoordinaten pro Proc-Pixel
   let x0 = pw, y0 = ph, x1 = 0, y1 = 0;
@@ -708,7 +758,9 @@ function prepProc(g) {
     }
   }
   if (x1 < x0) return null;
-  x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(pw - 1, x1 + 2); y1 = Math.min(ph - 1, y1 + 2);
+  // Rand um den Analysebereich mitnehmen, damit Banden/Flächen am Rand als groß erkannt werden
+  const mg = Math.round(0.05 * Math.max(pw, ph)) + 2;
+  x0 = Math.max(0, x0 - mg); y0 = Math.max(0, y0 - mg); x1 = Math.min(pw - 1, x1 + mg); y1 = Math.min(ph - 1, y1 + mg);
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
   const roi = new Uint8Array(bw * bh), rexp = new Float32Array(bw * bh), gxb = new Float32Array(bw * bh), gyb = new Float32Array(bw * bh);
   let rmin = 1e9, rmax = 0;
@@ -728,16 +780,19 @@ function prepProc(g) {
 }
 function grabProc(P) { P.ctx.drawImage(V, 0, 0, P.pw, P.ph); return P.ctx.getImageData(P.x0, P.y0, P.bw, P.bh).data; }
 
-async function buildBackground(P, g, onProg) {
-  const N = 21, dur = V.duration, n = P.bw * P.bh;
+async function buildBackground(P, g, onProg, times) {
+  const dur = V.duration;
+  if (!times) { times = []; for (let s = 0; s < 21; s++) times.push(dur * (s + 0.5) / 21); }
+  const N = times.length, n = P.bw * P.bh;
   const Ys = new Uint8Array(N * n), wht = new Uint8Array(n);
   // Weiß-Schwelle zwischen Feld- und Ballhelligkeit
   const fY = fin(g.ballCol.F) ? g.ballCol.F : g.ballCol.Y * 0.55;
   const thrY = Math.max(g.ballCol.Y * 0.62, fY + 0.45 * (g.ballCol.Y - fY)), thrS = Math.max(45, g.ballCol.S * 2 + 25);
+  const samples = [];
   for (let s = 0; s < N; s++) {
     if (RUN.cancel) return null;
-    await seekTo(dur * (s + 0.5) / N);
-    const d = grabProc(P);
+    await seekTo(times[s]);
+    const d = grabProc(P); samples.push(d.slice());
     for (let j = 0; j < n; j++) {
       const R = d[j * 4], G = d[j * 4 + 1], B = d[j * 4 + 2], Y = (R + 2 * G + B) >> 2;
       Ys[j * N + s] = Y;
@@ -751,32 +806,47 @@ async function buildBackground(P, g, onProg) {
     tmp.sort(); bgY[j] = tmp[Math.floor(N * 0.2)]; bgM[j] = tmp[N >> 1]; // 20-%-Wert: ein oft ruhender Ball landet nicht im Hintergrund
     stat[j] = wht[j] >= N * 0.8 ? 1 : 0; // fast immer weiß = feste weiße Teile (Linien, Bande)
   }
-  return { bgY, bgM, stat, thrY, thrS, ballY: g.ballCol.Y };
+  const BG = { bgY, bgM, stat, thrY, thrS, ballY: g.ballCol.Y, bl: [] };
+  // Feste Störer (Bandenkanten, Glanzstellen), die in fast jedem Probebild als "Ball" auftauchen, auf eine Sperrliste
+  const cl = [];
+  samples.forEach((d, si) => findCandidates(P, BG, d).filter(c => c.kind === 1).forEach(c => {
+    let k = cl.find(q => Math.hypot(q.x - c.x, q.y - c.y) < c.re * 1.2);
+    if (!k) { k = { x: c.x, y: c.y, re: c.re, seen: new Set() }; cl.push(k); }
+    k.seen.add(si);
+  }));
+  BG.bl = cl.filter(q => q.seen.size >= N * 0.75).map(q => ({ x: q.x, y: q.y, r: q.re * 1.6 }));
+  return BG;
 }
 
 /* Kandidaten in einem Bild finden */
 function findCandidates(P, BG, d) {
   const { bw, bh, roi, rexp } = P, n = bw * bh;
-  const wm = new Uint8Array(n), dm = new Uint8Array(n);
+  const wm = new Uint8Array(n), wa = new Uint8Array(n), dm = new Uint8Array(n);
   for (let j = 0; j < n; j++) {
-    if (!roi[j]) continue;
+    // Weiß-Maske auch außerhalb des Analysebereichs, damit Banden am Rand als große Fläche erkannt werden
     const R = d[j * 4], G = d[j * 4 + 1], B = d[j * 4 + 2], Y = (R + 2 * G + B) >> 2, Sx = Math.max(R, G, B) - Math.min(R, G, B);
-    if (Y > BG.thrY && Sx < BG.thrS && !BG.stat[j]) wm[j] = 1;
-    if (Y - BG.bgM[j] > 30 && Y > BG.bgM[j] + 0.3 * (BG.ballY - BG.bgM[j]) && Sx < BG.thrS + 30) dm[j] = 1;
+    if (Y > BG.thrY && Sx < BG.thrS) { wa[j] = 1; if (!BG.stat[j]) wm[j] = 1; } // wa: alles Weiße, wm: ohne feste Teile
+    if (roi[j] && Y - BG.bgM[j] > 30 && Y > BG.bgM[j] + 0.3 * (BG.ballY - BG.bgM[j]) && Sx < BG.thrS + 30) dm[j] = 1;
   }
   // Ball-Detektor: innen fast komplett weiß (dicker als Linien, Stangenglanz), außen herum wenig Weiß.
   const I = new Uint32Array((bw + 1) * (bh + 1)), W1 = bw + 1;
-  for (let y = 0; y < bh; y++) { let rs = 0; for (let x = 0; x < bw; x++) { rs += wm[y * bw + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + rs; } }
-  const box = (x, y, h) => { const xa = Math.max(0, x - h), ya = Math.max(0, y - h), xb = Math.min(bw, x + h + 1), yb = Math.min(bh, y + h + 1); return [I[yb * W1 + xb] - I[ya * W1 + xb] - I[yb * W1 + xa] + I[ya * W1 + xa], (xb - xa) * (yb - ya)]; };
+  const IA = new Uint32Array((bw + 1) * (bh + 1));
+  for (let y = 0; y < bh; y++) { let rs = 0, ra = 0; for (let x = 0; x < bw; x++) { rs += wm[y * bw + x]; ra += wa[y * bw + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + rs; IA[(y + 1) * W1 + x + 1] = IA[y * W1 + x + 1] + ra; } }
+  const boxI = (I, x, y, h) => { const xa = Math.max(0, x - h), ya = Math.max(0, y - h), xb = Math.min(bw, x + h + 1), yb = Math.min(bh, y + h + 1); return [I[yb * W1 + xb] - I[ya * W1 + xb] - I[yb * W1 + xa] + I[ya * W1 + xa], (xb - xa) * (yb - ya)]; };
+  const box = (x, y, h) => boxI(I, x, y, h), boxA = (x, y, h) => boxI(IA, x, y, h);
   const peaks = [];
   for (let y = 1; y < bh - 1; y++) for (let x = 1; x < bw - 1; x++) {
     const j = y * bw + x; if (!roi[j] || !wm[j]) continue;
     const re = rexp[j] || P.rmin;
+    // am Bildrand nicht: dort sieht ein Streifen Bande aus wie ein angeschnittener Ball
+    const gx = x + P.x0, gy = y + P.y0; if (gx < re * 1.8 || gy < re * 1.8 || gx > P.pw - re * 1.8 || gy > P.ph - re * 1.8) continue;
     const hi = Math.max(1, Math.round(0.45 * re));
     const [si, ai] = box(x, y, hi); const inner = si / ai; if (inner < 0.8) continue;
     const h1 = Math.round(1.25 * re), h2 = Math.max(h1 + 1, Math.round(1.65 * re));
-    const [s1, a1] = box(x, y, h1), [s2, a2] = box(x, y, h2); const ring = (s2 - s1) / Math.max(1, a2 - a1);
-    if (ring > 0.5) continue;
+    const [s1, a1] = boxA(x, y, h1), [s2, a2] = boxA(x, y, h2); // Umgebung: auch feste weiße Teile zählen
+    const A1 = (2 * h1 + 1) ** 2, A2 = (2 * h2 + 1) ** 2, outside = (A2 - a2) - (A1 - a1); // außerhalb des Bildes zählt als weiß
+    const ring = (s2 - s1 + outside) / Math.max(1, A2 - A1);
+    if (ring > 0.38) continue; // Ball liegt frei; Bandenrand und große weiße Flächen haben viel Weiß drumherum
     peaks.push([inner - 0.6 * ring, x, y, re]);
   }
   peaks.sort((p, q) => q[0] - p[0]);
@@ -805,7 +875,7 @@ function findCandidates(P, BG, d) {
     acc.push({ x: cx, y: cy, re, q: Math.min(1, sc0) - Math.min(0.4, Math.abs(1 - ratio) * 0.5) - (isStat ? 0.25 : 0), kind: 1, len: 0, stat: isStat ? 1 : 0 });
     if (acc.length >= 6) break;
   }
-  const out = acc;
+  const out = BG.bl && BG.bl.length ? acc.filter(c => !BG.bl.some(b => Math.hypot(b.x - c.x, b.y - c.y) < b.r)) : acc;
   // Bewegte helle Flecken (unscharfer Ball beim Schuss)
   comps(dm, bw, bh, (pts) => {
     let sx = 0, sy = 0; pts.forEach(j => { sx += j % bw; sy += (j / bw) | 0; });
@@ -863,9 +933,14 @@ function trackStep(T, cands, t, P) {
       if (cost < bd) { bd = cost; best = c; }
     }
   }
-  if (!best) { // neu suchen: bester weißer, runder Fleck
+  if (!best) { // neu suchen: bester weißer, runder Fleck – bevorzugt dort, wo der Ball liegen bleibt (Dreierreihe)
     let bq = 0.3;
-    for (const c of cands) if (c.kind === 1 && c.q > bq) { bq = c.q; best = c; }
+    for (const c of cands) {
+      if (c.kind !== 1) continue;
+      const j = Math.round(c.y) * P.bw + Math.round(c.x), gy = P.gyb[j];
+      const q = c.q + (fin(gy) && GEO && Math.abs(gy - GEO.rodY) <= SET.rodZone * 1.5 ? 0.25 : 0);
+      if (q > bq) { bq = q; best = c; }
+    }
     if (best && T.p && T.lost < 0.35) { // Sprung? nur wenn deutlich besser als nichts
       const d = Math.hypot(best.x - T.p[0], best.y - T.p[1]); if (d > best.re * 40) { /* ok, Ball wurde zurückgelegt */ }
     }
@@ -878,103 +953,429 @@ function trackStep(T, cands, t, P) {
   return best;
 }
 
-async function startAnalysis(cal) {
+/* =========================================================================
+   ZEITBASIS
+   factor = Videosekunden pro echter Sekunde (1 = Original, 8 = verlangsamt gespeicherte 240-FPS-Zeitlupe)
+   Alle Kennzahlen rechnen in echter Zeit (t), Wiedergabe/Schnitt in Videozeit (vt).
+   ========================================================================= */
+const fac = () => (S && S.factor) || (videoInfo && videoInfo.factor) || 1;
+
+/* Clips: Schussmoment (Videozeit) ± echte Sekunden */
+function clipRange(c) { const f = fac(), d = (S.dur || V.duration || 0); return [Math.max(0, c.on - S.before * f), Math.min(d, c.on + S.after * f)]; }
+function clipSegments() { // überlappende Clips zusammenfassen
+  const r = (S.clips || []).filter(c => !c.del).map(c => clipRange(c)).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [a, b] of r) { if (out.length && a <= out[out.length - 1].b + 0.02) out[out.length - 1].b = Math.max(out[out.length - 1].b, b); else out.push({ a, b }); }
+  return out;
+}
+
+/* Wiedergabe-Durchlauf über Videoabschnitte: liefert jedes erreichbare Einzelbild an onFrame */
+function playPass(segs, opt, onFrame, onProg) {
+  return new Promise(async res => {
+    if (!("requestVideoFrameCallback" in V)) { toast("Dieser Browser kann keine Einzelbilder liefern."); res(false); return; }
+    const total = segs.reduce((s, g) => s + (g.b - g.a), 0) || 1;
+    let doneDur = 0, rate = opt.rate, frames = 0, missed = 0, lastPF = -1, missedAt = 0;
+    V.muted = true;
+    for (let si = 0; si < segs.length; si++) {
+      if (RUN.cancel) { res(false); return; }
+      const sg = segs[si];
+      await seekTo(sg.a);
+      lastPF = -1;
+      const ok = await new Promise(r2 => {
+        let fin2 = false, last = -1;
+        const end = v => { if (fin2) return; fin2 = true; V.pause(); r2(v); };
+        const cb = (now, md) => {
+          if (fin2) return;
+          if (RUN.cancel) { end(false); return; }
+          const t = md.mediaTime;
+          if (t > last + 1e-6 && t >= sg.a - 0.002) {
+            if (lastPF >= 0 && md.presentedFrames - lastPF > 1) missed += md.presentedFrames - lastPF - 1;
+            lastPF = md.presentedFrames; last = t; frames++;
+            onFrame(t, si);
+            if (opt.adapt && frames % 90 === 0) {
+              const lossy = missed - missedAt > 2; missedAt = missed;
+              rate = lossy ? Math.max(0.0625, rate * 0.7) : Math.min(opt.rate, rate * 1.15);
+              try { V.playbackRate = rate; } catch (e) {}
+            }
+            if (frames % 6 === 0) onProg((doneDur + (t - sg.a)) / total, frames, missed);
+          }
+          if (V.ended || t >= sg.b - 1e-4) { end(true); return; }
+          V.requestVideoFrameCallback(cb);
+        };
+        V.onended = () => setTimeout(() => end(true), 60);
+        V.requestVideoFrameCallback(cb);
+        try { V.playbackRate = rate; } catch (e) {}
+        V.play().catch(() => { toast("Wiedergabe blockiert – bitte erneut tippen."); end(false); });
+      });
+      if (!ok) { res(false); return; }
+      doneDur += sg.b - sg.a;
+    }
+    onProg(1, frames, missed);
+    res({ frames, missed });
+  });
+}
+
+function runScreen(title, info) { show("sRun"); $("runTitle").textContent = title; $("anInfo").textContent = info || ""; $("anBar").style.width = "0%"; $("anDone").innerHTML = ""; $("anCancel").style.display = ""; }
+function drawRunPreview(P, b) {
+  anCtx.drawImage(P.cv, 0, 0);
+  anCtx.strokeStyle = "rgba(108,196,255,.85)"; anCtx.lineWidth = 1.5;
+  const a = GEO.goal2img(-GEO.goalW / 2, 0), c = GEO.goal2img(GEO.goalW / 2, 0);
+  anCtx.beginPath(); anCtx.moveTo(a[0] / P.k, a[1] / P.k); anCtx.lineTo(c[0] / P.k, c[1] / P.k); anCtx.stroke();
+  if (b) { anCtx.strokeStyle = b.kind === 1 ? "#9be36b" : "#f3b74f"; anCtx.lineWidth = 2; anCtx.beginPath(); anCtx.arc(b.x + P.x0, b.y + P.y0, b.re * 1.4, 0, 7); anCtx.stroke(); }
+}
+/* Ein Bild verarbeiten: Ball suchen und als Track-Eintrag ablegen */
+function trackFrame(P, BG, T, t, sg) {
+  const f = fac(), d = grabProc(P), cands = findCandidates(P, BG, d);
+  const rt = t / f; // echte Zeit
+  const b = trackStep(T, cands, rt, P);
+  const rec = { t: rt, vt: t, f: 0, sg };
+  if (b) {
+    const ix = (b.x + P.x0 + .5) * P.k, iy = (b.y + P.y0 + .5) * P.k, gp = GEO.img2goal(ix, iy);
+    rec.f = b.kind; rec.ix = ix; rec.iy = iy; rec.gx = gp[0]; rec.gy = gp[1];
+    if (b.kind === 2 && b.len > b.re * 3) rec.len = b.len * P.k;
+  }
+  return [rec, b];
+}
+
+/* ---------------- 1) Schuss-Suche über das ganze Video ---------------- */
+async function startScan(cal) {
   GEO = buildGeo(cal);
   if (!GEO) { toast("Kalibrierung ungültig."); return; }
-  show("sRun");
   RUN = { cancel: false };
-  const P = prepProc(GEO);
+  runScreen("Schüsse suchen", "Hintergrund lernen …");
+  const P = prepProc(GEO, SET.scanRes);
   if (!P) { toast("Analysebereich liegt nicht im Bild."); show("sCal"); return; }
   anCv.width = P.pw; anCv.height = P.ph;
-  const bar = $("anBar"), info = $("anInfo");
-  info.textContent = "Hintergrund lernen …";
-  const BG = await buildBackground(P, GEO, f => { bar.style.width = (f * 12) + "%"; });
+  const bar = $("anBar"), info = $("anInfo"), dur = V.duration, vfps = videoInfo.fps || 30, f = videoInfo.factor || 1;
+  const BG = await buildBackground(P, GEO, x => { bar.style.width = (x * 10) + "%"; });
   if (!BG || RUN.cancel) { show("sCal"); return; }
-  window._dbg = { P, BG };
-  info.textContent = "Ball verfolgen …";
-  const track = await trackPass(P, BG, (f, msg) => { bar.style.width = (12 + f * 86) + "%"; info.textContent = msg; });
-  if (RUN.cancel || !track) { show("sCal"); toast("Analyse abgebrochen"); return; }
-  bar.style.width = "100%";
+  // Schnell abspielen: wir brauchen nur grob jedes 2.–8. Bild
+  const rate = clamp(vfps >= 100 ? SET.scanSpeed : SET.scanSpeed * 2.5, 0.25, 8);
+  const T = makeTracker(), frames = []; const t0 = performance.now();
+  info.textContent = "Video durchsuchen …";
+  const ok = await playPass([{ a: 0, b: dur }], { rate, adapt: false }, (t, sg) => {
+    const [rec, b] = trackFrame(P, BG, T, t, sg); frames.push(rec);
+    if (frames.length % 5 === 0) drawRunPreview(P, b);
+  }, (x, n) => { bar.style.width = (10 + x * 85) + "%"; info.textContent = `${tfmt(x * dur)} / ${tfmt(dur)} durchsucht · ${f0((performance.now() - t0) / 1000)} s`; });
+  if (!ok || RUN.cancel) { show("sCal"); toast("Suche abgebrochen"); return; }
+  const real = frames.length > 1 ? (frames[frames.length - 1].t - frames[0].t) : 1;
+  const TR = { fps: frames.length / Math.max(0.1, real), frames };
+  const found = detectShots(TR, GEO, true);
+  window._scan = { TR, found };
   S = {
-    id: "s" + Date.now(), date: Date.now(), videoName: videoInfo.name, videoSize: videoInfo.size, dur: videoInfo.dur,
-    title: "", calib: cal, track, edits: { del: {}, outcome: {}, target: {}, manual: [] }, hasVideo: true
+    id: "s" + Date.now(), date: Date.now(), videoName: videoInfo.name, videoSize: videoInfo.size, dur,
+    title: "", calib: cal, factor: f, vfps, before: SET.clipBefore, after: SET.clipAfter,
+    clips: found.map(sh => ({ on: frames[sh.i].vt })), track: null,
+    edits: { del: {}, outcome: {}, target: {}, manual: [] }, hasVideo: true
   };
+  info.textContent = "Vorschaubilder …";
+  await makeThumbs();
+  bar.style.width = "100%";
+  await DB.put(serial(S));
+  openClips();
+}
+async function makeThumbs() {
+  const cv = document.createElement("canvas"), w = 160, h = Math.round(160 * V.videoHeight / V.videoWidth); cv.width = w; cv.height = h;
+  const c = cv.getContext("2d");
+  for (const cl of S.clips) { if (cl.thumb) continue; await seekTo(Math.max(0, cl.on - 0.05 * fac())); c.drawImage(V, 0, 0, w, h); try { cl.thumb = cv.toDataURL("image/jpeg", 0.6); } catch (e) {} }
+}
+
+/* ---------------- 2) Clip-Liste ---------------- */
+const clCv = $("clCv"), clCtx = clCv.getContext("2d");
+let CL = { sel: -1, playing: false, slow: false, add: false, addT: 0, token: 0 };
+$("clBack").onclick = () => { stopClip(); saveS(); show("sHome"); renderHome(); };
+$("clSet").onclick = openSettings;
+function openClips() {
+  show("sClips"); CL.sel = -1; CL.add = false;
+  layoutClipStage(); renderClips();
+  if (S.hasVideo) { const sg = (S.clips || []).findIndex(c => !c.del); if (sg >= 0) selectClip(sg); else showStill(0); }
+}
+function layoutClipStage() {
+  if (!S.hasVideo || !V.videoWidth) { $("clStage").style.display = "none"; return; }
+  $("clStage").style.display = "";
+  const r = V.videoHeight / V.videoWidth, w = $("clStage").clientWidth || 360, maxH = window.innerHeight * 0.42;
+  const cw = Math.min(w, maxH / r), d = window.devicePixelRatio || 1;
+  clCv.style.width = cw + "px"; clCv.style.height = cw * r + "px"; clCv.width = Math.round(cw * d); clCv.height = Math.round(cw * r * d);
+}
+function renderClips() {
+  const B = $("clBody"), act = (S.clips || []).filter(c => !c.del), segs = S.hasVideo ? clipSegments() : [];
+  const realSum = act.length * (S.before + S.after);
+  B.innerHTML = `
+    ${S.hasVideo ? "" : videoNeeded()}
+    <div class="row wrapr" style="gap:6px;margin-bottom:10px">
+      <span class="chip g num">${act.length} ${act.length === 1 ? "Schuss" : "Schüsse"}</span>
+      <span class="chip num">${f1(realSum)} s echte Zeit aus ${tfmt((S.dur || 0) / fac())}</span>
+      <span class="chip ${S.vfps >= 100 || fac() > 1 ? "g" : "w"} num">${f0(S.vfps * fac())} Bilder/s echt</span>
+    </div>
+    <div class="card" style="padding:12px">
+      <div class="row"><span class="small grow">Vor dem Schuss</span><b class="num" id="clBv">${f1(S.before)} s</b></div>
+      <input type="range" id="clB" min="0.2" max="5" step="0.1" value="${S.before}">
+      <div class="row"><span class="small grow">Nach dem Schuss</span><b class="num" id="clAv">${f1(S.after)} s</b></div>
+      <input type="range" id="clA" min="0.1" max="3" step="0.1" value="${S.after}">
+      <div class="tiny">Echte Sekunden. Gilt für Vorschau, Analyse und Export.</div>
+    </div>
+    <div class="row" style="gap:8px;margin-bottom:12px">
+      <button class="btn grow" id="clPlay">${CL.playing ? "❚❚ Pause" : "▶︎ Abspielen"}</button>
+      <div class="seg" style="flex:1"><button data-s="0" class="${CL.slow ? "" : "on"}">Echtzeit</button><button data-s="1" class="${CL.slow ? "on" : ""}">Zeitlupe</button></div>
+    </div>
+    <div class="list" id="clList">${(S.clips || []).map((c, n) => clipItem(c, n)).join("") || '<div class="empty">Keine Schüsse gefunden. Mit „Schuss ergänzen“ kannst du sie selbst markieren.</div>'}</div>
+    <div class="card" style="padding:12px">
+      ${CL.add ? `<h3>Schuss ergänzen</h3><input type="range" id="clAddR" min="0" max="1000" value="${Math.round(CL.addT / (S.dur || 1) * 1000)}">
+        <div class="row tiny num" style="justify-content:space-between"><span id="clAddT">${tfmt(CL.addT)}</span><span>${tfmt(S.dur || 0)}</span></div>
+        <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" id="clAb">‹</button><button class="btn sm" id="clAf">›</button><span class="grow"></span><button class="btn sm ghost" id="clAc">Abbrechen</button><button class="btn sm pri" id="clAok">Hier ist der Schuss</button></div>
+        <div class="tiny" style="margin-top:6px">Stell das Bild auf den Moment, in dem die Puppe den Ball trifft.</div>`
+      : `<button class="btn wide" id="clAdd" ${S.hasVideo ? "" : "disabled"}>＋ Schuss ergänzen</button>`}
+    </div>
+    <div class="row" style="gap:8px"><button class="btn grow" id="clExp" ${S.hasVideo && act.length ? "" : "disabled"}>Video exportieren</button>
+      <button class="btn pri grow" id="clAn" ${S.hasVideo && act.length ? "" : "disabled"}>${S.track ? "Neu analysieren" : "Analysieren"}</button></div>
+    ${S.track ? '<div style="height:8px"></div><button class="btn wide ghost" id="clRes">Zur Auswertung</button>' : ""}
+    <div class="tiny" style="margin-top:10px">Export: ${segs.length} Abschnitt${segs.length === 1 ? "" : "e"}, zusammen ${f1(segs.reduce((s, g) => s + g.b - g.a, 0) / fac())} s in Echtzeit.</div>`;
+  bindVideoNeeded();
+  const upd = () => { $("clBv").textContent = f1(S.before) + " s"; $("clAv").textContent = f1(S.after) + " s"; };
+  $("clB").oninput = e => { S.before = +e.target.value; SET.clipBefore = S.before; saveSet(); upd(); };
+  $("clA").oninput = e => { S.after = +e.target.value; SET.clipAfter = S.after; saveSet(); upd(); };
+  $("clB").onchange = $("clA").onchange = () => { saveS(); renderClips(); };
+  $("clPlay").onclick = () => { if (CL.playing) stopClip(); else if (CL.sel >= 0) playClip(CL.sel); else { const n = S.clips.findIndex(c => !c.del); if (n >= 0) selectClip(n, true); } };
+  B.querySelectorAll(".seg button").forEach(b => b.onclick = () => { CL.slow = b.dataset.s === "1"; renderClips(); if (CL.playing && CL.sel >= 0) playClip(CL.sel); });
+  B.querySelectorAll("#clList .it").forEach(it => {
+    it.onclick = e => { if (e.target.closest(".cdel")) return; selectClip(+it.dataset.n, true); };
+    const del = it.querySelector(".cdel"); if (del) del.onclick = () => { const c = S.clips[+it.dataset.n]; c.del = !c.del; saveS(); renderClips(); };
+  });
+  if ($("clAdd")) $("clAdd").onclick = () => { stopClip(); CL.add = true; CL.addT = CL.sel >= 0 ? S.clips[CL.sel].on : 0; renderClips(); showStill(CL.addT); };
+  if (CL.add) {
+    let tm = 0; const dur = S.dur || V.duration;
+    const go = t => { CL.addT = clamp(t, 0, dur); $("clAddT").textContent = tfmt(CL.addT); $("clAddR").value = Math.round(CL.addT / dur * 1000); clearTimeout(tm); tm = setTimeout(() => showStill(CL.addT), 40); };
+    $("clAddR").oninput = e => go(e.target.value / 1000 * dur);
+    const st = 1 / (S.vfps || 30);
+    $("clAb").onclick = () => go(CL.addT - st); $("clAf").onclick = () => go(CL.addT + st);
+    $("clAc").onclick = () => { CL.add = false; renderClips(); };
+    $("clAok").onclick = async () => {
+      S.clips.push({ on: CL.addT, manual: true }); S.clips.sort((a, b) => a.on - b.on);
+      CL.add = false; await makeThumbs(); saveS(); renderClips(); toast("Schuss ergänzt");
+    };
+  }
+  if ($("clAn")) $("clAn").onclick = () => { stopClip(); startClipAnalysis(); };
+  if ($("clExp")) $("clExp").onclick = () => { stopClip(); openExport(); };
+  if ($("clRes")) $("clRes").onclick = () => { stopClip(); recompute(); openResults(); };
+}
+function clipItem(c, n) {
+  const [a, b] = S.hasVideo || S.dur ? clipRange(c) : [c.on, c.on];
+  return `<div class="it" data-n="${n}" style="cursor:pointer;${c.del ? "opacity:.4;" : ""}${n === CL.sel ? "border-color:rgba(155,227,107,.6);" : ""}">
+    ${c.thumb ? `<img src="${c.thumb}" style="width:64px;height:${Math.round(64 * (V.videoHeight || 9) / (V.videoWidth || 16))}px;max-height:90px;object-fit:cover;border-radius:10px;flex:none" alt="">` : `<div class="sc">#${n + 1}</div>`}
+    <div class="tx"><b>Schuss ${n + 1}${c.manual ? " (ergänzt)" : ""}</b><span class="num">bei ${tfmt(c.on)} · Clip ${tfmt(a)}–${tfmt(b)}</span></div>
+    <button class="ibtn cdel" aria-label="${c.del ? "Wieder aufnehmen" : "Entfernen"}" style="width:36px;height:36px">${c.del ? "↺" : "✕"}</button></div>`;
+}
+async function showStill(t) { if (!S.hasVideo) return; await seekTo(t); drawClipFrame(V.currentTime); }
+function drawClipFrame(vt) {
+  const c = clCtx; c.drawImage(V, 0, 0, clCv.width, clCv.height);
+  if (CL.sel >= 0 && S.clips[CL.sel]) {
+    const cl = S.clips[CL.sel], dt = (vt - cl.on) / fac();
+    $("clLab").textContent = `Schuss ${CL.sel + 1} · ${dt >= 0 ? "+" : "−"}${f2(Math.abs(dt))} s`;
+  } else $("clLab").textContent = tfmt(vt);
+}
+function selectClip(n, play) { CL.sel = n; document.querySelectorAll("#clList .it").forEach(it => it.style.borderColor = +it.dataset.n === n ? "rgba(155,227,107,.6)" : ""); if (play) playClip(n); else showStill(S.clips[n].on); }
+async function playClip(n) {
+  if (!S.hasVideo) return;
+  const tok = ++CL.token; CL.playing = true; CL.sel = n; const pb = $("clPlay"); if (pb) pb.textContent = "❚❚ Pause";
+  const [a, b] = clipRange(S.clips[n]);
+  while (CL.playing && tok === CL.token) {
+    await seekTo(a);
+    if (!CL.playing || tok !== CL.token) break;
+    try { V.playbackRate = clamp(fac() * (CL.slow ? 0.25 : 1), 0.0625, 8); } catch (e) {}
+    V.muted = true;
+    await new Promise(r => {
+      const cb = (now, md) => {
+        if (!CL.playing || tok !== CL.token) { r(); return; }
+        drawClipFrame(md.mediaTime);
+        if (md.mediaTime >= b || V.ended) { V.pause(); r(); return; }
+        V.requestVideoFrameCallback(cb);
+      };
+      V.requestVideoFrameCallback(cb); V.play().catch(() => r());
+    });
+    await new Promise(r => setTimeout(r, 250));
+  }
+}
+function stopClip() { CL.playing = false; CL.token++; try { V.pause(); } catch (e) {} const pb = $("clPlay"); if (pb) pb.textContent = "▶︎ Abspielen"; }
+
+/* ---------------- 3) Genaue Analyse nur in den Clips ---------------- */
+async function startClipAnalysis() {
+  GEO = buildGeo(S.calib); if (!GEO) { toast("Kalibrierung ungültig."); return; }
+  const segs = clipSegments(); if (!segs.length) { toast("Keine Clips ausgewählt."); return; }
+  RUN = { cancel: false };
+  runScreen("Analyse läuft", "Hintergrund lernen …");
+  const P = prepProc(GEO, SET.procRes);
+  if (!P) { toast("Analysebereich liegt nicht im Bild."); openClips(); return; }
+  anCv.width = P.pw; anCv.height = P.ph;
+  const bar = $("anBar"), info = $("anInfo");
+  // Hintergrund aus Bildern quer über alle Clips (plus etwas Abstand), damit der Ball darin selten ist
+  const dur = V.duration, times = [];
+  for (let s = 0; s < 21; s++) times.push(dur * (s + 0.5) / 21);
+  const BG = await buildBackground(P, GEO, x => { bar.style.width = (x * 10) + "%"; }, times);
+  if (!BG || RUN.cancel) { openClips(); return; }
+  window._dbg = { P, BG };
+  const vfps = S.vfps || videoInfo.fps || 30, frames = []; let T = makeTracker(), lastSg = -1;
+  const t0 = performance.now();
+  const ok = await playPass(segs, { rate: clamp(50 / vfps, 0.0625, 1), adapt: true }, (t, sg) => {
+    if (sg !== lastSg) { T = makeTracker(); lastSg = sg; }
+    const [rec, b] = trackFrame(P, BG, T, t, sg); frames.push(rec);
+    if (frames.length % 4 === 0) drawRunPreview(P, b);
+  }, (x, n, miss) => { bar.style.width = (10 + x * 88) + "%"; info.textContent = `${f0(x * 100)} % · ${n} Bilder${miss ? " · " + miss + " übersprungen" : ""} · ${f0((performance.now() - t0) / 1000)} s`; });
+  if (!ok || RUN.cancel) { toast("Analyse abgebrochen"); openClips(); return; }
+  S.track = { fps: vfps * fac(), frames };
+  S.edits = { del: {}, outcome: {}, target: {}, manual: [] };
   recompute();
   await DB.put(serial(S));
   openResults();
 }
 
-function trackPass(P, BG, onProg) {
-  return new Promise(async res => {
-    if (!("requestVideoFrameCallback" in V)) { toast("Dieser Browser kann keine Einzelbilder liefern."); res(null); return; }
-    await seekTo(0);
-    const track = [], T = makeTracker(), dur = V.duration;
-    let rate = 0.25, last = -1, lastPF = -1, dts = [], missed = 0, frames = 0, finished = false, t0 = performance.now();
-    const fpsEst = () => { const a = dts.filter(x => x > 0.0005).sort((x, y) => x - y); return a.length > 5 ? 1 / a[Math.floor(a.length * 0.3)] : 0; };
-    const end = () => { if (finished) return; finished = true; V.pause();  res(RUN.cancel ? null : finalizeTrack(track, fpsEst())); };
-    const cb = (now, md) => {
-      if (finished) return;
-      if (RUN.cancel) { end(); return; }
-      const t = md.mediaTime;
-      if (t > last + 1e-6) {
-        if (last >= 0) { const dt = t - last; dts.push(dt); if (dts.length > 400) dts.shift(); }
-        if (lastPF >= 0 && md.presentedFrames - lastPF > 1) missed += md.presentedFrames - lastPF - 1; // Bild verpasst
-        lastPF = md.presentedFrames;
-        last = t; frames++;
-        const tp0 = performance.now();
-        const d = grabProc(P);
-        const tp1 = performance.now();
-        const cands = findCandidates(P, BG, d);
-        RUN.tGrab = (RUN.tGrab || 0) + tp1 - tp0; RUN.tFind = (RUN.tFind || 0) + performance.now() - tp1;
-        const b = trackStep(T, cands, t, P);
-        const rec = { t, f: 0 };
-        if (b) {
-          const ix = (b.x + P.x0 + .5) * P.k, iy = (b.y + P.y0 + .5) * P.k, gp = GEO.img2goal(ix, iy);
-          rec.f = b.kind; rec.ix = ix; rec.iy = iy; rec.gx = gp[0]; rec.gy = gp[1];
-          if (b.kind === 2 && b.len > b.re * 3) rec.len = b.len * P.k;
-        }
-        track.push(rec);
-        if (frames % 4 === 0) {
-          anCtx.drawImage(P.cv, 0, 0);
-          anCtx.strokeStyle = "rgba(155,227,107,.7)"; anCtx.lineWidth = 1;
-          const a = GEO.goal2img(-GEO.goalW / 2, 0), c = GEO.goal2img(GEO.goalW / 2, 0);
-          anCtx.beginPath(); anCtx.moveTo(a[0] / P.k, a[1] / P.k); anCtx.lineTo(c[0] / P.k, c[1] / P.k); anCtx.stroke();
-          if (b) { anCtx.strokeStyle = b.kind === 1 ? "#9be36b" : "#f3b74f"; anCtx.lineWidth = 2; anCtx.beginPath(); anCtx.arc(b.x + P.x0, b.y + P.y0, b.re * 1.4, 0, 7); anCtx.stroke(); }
-          const f = fpsEst(), el = (performance.now() - t0) / 1000;
-          onProg(t / dur, `${tfmt(t)} / ${tfmt(dur)} · ${frames} Bilder · ${f ? f0(f) + " FPS" : "FPS …"}${missed ? " · " + missed + " übersprungen" : ""} · ${f0(el)} s`);
-        }
-        // Wiedergabe so drosseln, dass jedes Bild verarbeitet wird
-        if (frames % 90 === 0) {
-          const f = fpsEst();
-          if (f) {
-            const want = clamp(50 / f, 0.0625, 1);
-            const lossy = missed - (RUN.missedAt || 0) > 2;
-            rate = lossy ? Math.max(0.0625, rate * 0.7) : Math.min(want, rate * 1.15);
-            RUN.missedAt = missed; try { V.playbackRate = rate; } catch (e) {}
-          }
-        }
-      }
-      if (V.ended || t >= dur - 0.0005) { end(); return; }
+/* ---------------- 4) Export als Gesamtvideo ---------------- */
+let AUD = null;
+function ensureAudio() {
+  if (AUD) { if (AUD.ctx.state === "suspended") AUD.ctx.resume(); return AUD; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  const ctx = new AC(), src = ctx.createMediaElementSource(V), dest = ctx.createMediaStreamDestination();
+  src.connect(dest); // bewusst nicht an die Lautsprecher
+  AUD = { ctx, src, dest }; return AUD;
+}
+function openExport() {
+  const In = $("expIn"), segs = clipSegments(), realDur = segs.reduce((s, g) => s + g.b - g.a, 0) / fac();
+  const sp = [[1, "Echtzeit"], [0.25, "Zeitlupe ¼"], [0.125, "Zeitlupe ⅛"]];
+  const outDur = () => realDur / SET.exSpeed;
+  In.innerHTML = `<h2>Video exportieren</h2>
+    <div class="fld" style="margin-bottom:10px">Tempo<div class="seg" id="exSp">${sp.map(([v, l]) => `<button data-v="${v}">${l}</button>`).join("")}</div></div>
+    <div class="opts" style="margin-bottom:10px"><button id="exOv">Einblendungen</button><button id="exAu">Ton</button></div>
+    <div class="tiny" id="exInfo" style="margin-bottom:12px"></div>
+    <div class="row"><button class="btn ghost" id="exX">Abbrechen</button><span class="grow"></span><button class="btn pri" id="exGo">Export starten</button></div>`;
+  const upd = () => {
+    In.querySelectorAll("#exSp button").forEach(b => b.classList.toggle("on", +b.dataset.v === SET.exSpeed));
+    $("exOv").classList.toggle("on", SET.exOverlay); $("exAu").classList.toggle("on", SET.exAudio);
+    $("exInfo").innerHTML = `${segs.length} Abschnitt${segs.length === 1 ? "" : "e"} · Video ca. <b>${tfmt(outDur())}</b> lang. Der Export läuft so lange wie das fertige Video.` +
+      (SET.exOverlay ? (S.track ? "<br>Einblendungen: Schussnummer, Ballspur und Werte." : "<br>Einblendungen: Schussnummer. Ballspur und Werte erst nach der Analyse.") : "") +
+      (SET.exAudio && SET.exSpeed < 1 ? "<br>In Zeitlupe kann der Ton je nach Gerät stumm bleiben." : "");
+  };
+  In.querySelectorAll("#exSp button").forEach(b => b.onclick = () => { SET.exSpeed = +b.dataset.v; saveSet(); upd(); });
+  $("exOv").onclick = () => { SET.exOverlay = !SET.exOverlay; saveSet(); upd(); };
+  $("exAu").onclick = () => { SET.exAudio = !SET.exAudio; saveSet(); upd(); };
+  $("exX").onclick = () => $("shExp").classList.remove("on");
+  $("exGo").onclick = () => { $("shExp").classList.remove("on"); if (SET.exAudio) { try { ensureAudio(); } catch (e) {} } runExport({ speed: SET.exSpeed, overlay: SET.exOverlay, audio: SET.exAudio }); };
+  upd(); $("shExp").classList.add("on");
+}
+$("shExp").onclick = e => { if (e.target.id === "shExp") $("shExp").classList.remove("on"); };
+
+async function runExport(opt) {
+  const segs = clipSegments(); if (!segs.length) return;
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast("Dieser Browser kann kein Video aufnehmen."); return; }
+  RUN = { cancel: false };
+  runScreen("Video exportieren", "Vorbereitung …");
+  const vw = V.videoWidth, vh = V.videoHeight, sc = Math.min(1, 1920 / Math.max(vw, vh));
+  const cv = document.createElement("canvas"); cv.width = Math.round(vw * sc / 2) * 2; cv.height = Math.round(vh * sc / 2) * 2;
+  const ctx = cv.getContext("2d");
+  anCv.width = Math.round(cv.width / 3); anCv.height = Math.round(cv.height / 3);
+  const stream = cv.captureStream(30);
+  let withAudio = false;
+  if (opt.audio) { try { const A = ensureAudio(); if (A) { const tr = A.dest.stream.getAudioTracks()[0]; if (tr) { stream.addTrack(tr); withAudio = true; V.muted = false; } } } catch (e) {} }
+  const types = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  const mime = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  let rec; try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 12e6 } : {}); } catch (e) { toast("Aufnahme nicht möglich."); openClips(); return; }
+  const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => rec.onstop = r);
+  const shotsBySeg = segs.map(g => (S.shots || []).filter(o => !o.deleted && S.track.frames[o.i] && S.track.frames[o.i].vt >= g.a && S.track.frames[o.i].vt <= g.b));
+  const clipsBySeg = segs.map(g => S.clips.map((c, n) => [c, n]).filter(([c]) => !c.del && c.on >= g.a && c.on <= g.b));
+  const total = segs.reduce((s, g) => s + g.b - g.a, 0); let doneDur = 0;
+  const bar = $("anBar"), info = $("anInfo"), t0 = performance.now();
+  const draw = (vt, si) => {
+    ctx.drawImage(V, 0, 0, cv.width, cv.height);
+    if (opt.overlay) drawExportOverlay(ctx, cv.width, cv.height, vt, si, segs, shotsBySeg[si], clipsBySeg[si], opt);
+    anCtx.drawImage(cv, 0, 0, anCv.width, anCv.height);
+  };
+  rec.start(1000);
+  try { rec.pause(); } catch (e) {}
+  V.muted = !withAudio;
+  for (let si = 0; si < segs.length; si++) {
+    if (RUN.cancel) break;
+    const g = segs[si];
+    await seekTo(g.a); draw(V.currentTime, si);
+    try { V.playbackRate = clamp(fac() * opt.speed, 0.0625, 8); } catch (e) {}
+    try { rec.resume(); } catch (e) {}
+    await new Promise(r => {
+      const cb = (now, md) => {
+        if (RUN.cancel) { r(); return; }
+        draw(md.mediaTime, si);
+        const x = (doneDur + md.mediaTime - g.a) / total; bar.style.width = (x * 100) + "%";
+        info.textContent = `Abschnitt ${si + 1} von ${segs.length} · ${f0(x * 100)} % · ${f0((performance.now() - t0) / 1000)} s`;
+        if (md.mediaTime >= g.b || V.ended) { r(); return; }
+        V.requestVideoFrameCallback(cb);
+      };
       V.requestVideoFrameCallback(cb);
-    };
-    V.onended = () => setTimeout(end, 50);
-    V.requestVideoFrameCallback(cb);
-    try { V.playbackRate = rate; } catch (e) {}
-    V.muted = true;
-    try { await V.play(); } catch (e) { toast("Wiedergabe blockiert – bitte erneut tippen."); res(null); }
-  });
-}
-function finalizeTrack(track, fps) {
-  // Zeitbasis: bei Zeitlupe feste Aufnahme-FPS
-  const out = { fps: fps || 30, frames: track };
-  if (SET.recFps > 0 && fps) {
-    const dts = []; for (let i = 1; i < track.length; i++) dts.push(track[i].t - track[i - 1].t);
-    const md = median(dts.filter(x => x > 1e-4)) || 1 / fps;
-    track.forEach(r => { r.vt = r.t; r.t = Math.round(r.t / md) / SET.recFps; });
-    out.fps = SET.recFps; out.slowmo = true;
+      V.play().catch(() => r());
+    });
+    V.pause();
+    // letztes Bild kurz stehen lassen, damit der Schnitt nicht abrupt wirkt
+    await new Promise(r => setTimeout(r, 200));
+    try { rec.pause(); } catch (e) {}
+    doneDur += g.b - g.a;
   }
-  return out;
+  try { rec.resume(); } catch (e) {}
+  rec.stop(); await stopped;
+  V.muted = true;
+  if (RUN.cancel) { toast("Export abgebrochen"); openClips(); return; }
+  const type = (rec.mimeType || mime || "video/webm").split(";")[0], ext = type.includes("mp4") ? "mp4" : "webm";
+  const blob = new Blob(chunks, { type });
+  const name = ((S.title || "Schuesse") + " " + new Date(S.date).toLocaleDateString("de-DE")).replace(/[^\wäöüÄÖÜß .-]/g, "").replace(/\s+/g, " ").trim() + "." + ext;
+  window._lastExport = { blob, name, size: blob.size };
+  bar.style.width = "100%"; info.textContent = `Fertig: ${name} · ${f1(blob.size / 1048576)} MB`;
+  $("anCancel").style.display = "none";
+  const url = URL.createObjectURL(blob);
+  $("anDone").innerHTML = `<video src="${url}" controls playsinline style="width:100%;border-radius:14px;background:#000;margin:4px 0 12px"></video>
+    <button class="btn pri wide" id="exSave">Video sichern / teilen</button><div style="height:8px"></div><button class="btn wide" id="exBack">Zurück zu den Clips</button>
+    ${ext === "webm" ? '<div class="tiny" style="margin-top:8px">Dieser Browser speichert als WebM. Auf dem iPhone entsteht MP4.</div>' : ""}`;
+  $("exSave").onclick = async () => {
+    const file = new File([blob], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  };
+  $("exBack").onclick = () => openClips();
 }
+function drawExportOverlay(c, W, H, vt, si, segs, shots, clips, opt) {
+  const u = Math.min(W, H) / 1080 * 1.6, k = W / V.videoWidth;
+  const pad = 14 * u;
+  // Schussnummer
+  const cl = clips.length ? clips.reduce((best, x) => Math.abs(x[0].on - vt) < Math.abs(best[0].on - vt) ? x : best) : null;
+  const label = cl ? `Schuss ${cl[1] + 1}` : `Abschnitt ${si + 1}`;
+  const sub = opt.speed < 1 ? `Zeitlupe ${opt.speed === 0.25 ? "¼" : "⅛"}` : "Echtzeit";
+  c.font = `700 ${20 * u}px -apple-system,system-ui,sans-serif`;
+  const tw = Math.max(c.measureText(label).width, 90 * u);
+  c.fillStyle = "rgba(0,0,0,.6)"; roundRect(c, pad, pad, tw + 24 * u, 54 * u, 10 * u); c.fill();
+  c.fillStyle = "#fff"; c.fillText(label, pad + 12 * u, pad + 25 * u);
+  c.font = `500 ${13 * u}px -apple-system,system-ui,sans-serif`; c.fillStyle = "#cfd8d2";
+  if (cl) { const dt = (vt - cl[0].on) / fac(); c.fillText(`${sub} · ${dt >= 0 ? "+" : "−"}${Math.abs(dt).toFixed(2).replace(".", ",")} s`, pad + 12 * u, pad + 44 * u); }
+  else c.fillText(sub, pad + 12 * u, pad + 44 * u);
+  if (!S.track || !shots || !shots.length) return;
+  // passender analysierter Schuss
+  const F = S.track.frames;
+  const o = shots.reduce((b, x) => Math.abs(F[x.i].vt - vt) < Math.abs(F[b.i].vt - vt) ? x : b);
+  const ci = frameIndexAt(vt);
+  // Ballspur
+  const seg = (from, to, col) => { c.strokeStyle = col; c.lineWidth = 4 * u; c.lineJoin = "round"; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!trailOK(o, q)) continue; st ? c.lineTo(r.ix * k, r.iy * k) : c.moveTo(r.ix * k, r.iy * k); st = true; } c.stroke(); };
+  const a0 = Math.max(0, frameIdxBefore(o.armT));
+  seg(a0, Math.min(o.s, ci), "rgba(220,228,224,.55)");
+  if (ci >= o.s) seg(o.s, Math.min(o.i, ci), "#9be36b");
+  if (ci > o.i) seg(o.i, ci, "#f3b74f");
+  // Werte nach dem Schuss einblenden
+  if (ci >= o.i) {
+    const oc = OUT[o.outcome] || OUT.unklar;
+    const rows = [["Score", fin(o.score) ? String(Math.round(o.score * 100)) : "–"], ["Ballführung", o.latRel > 0 ? f2(o.latRel) + " m/s" : "–"], ["Winkel", fin(o.angle) ? f1(Math.abs(o.angle)) + "°" : "–"], ["Tempo", fin(o.speed) ? (o.speedLB ? "≥ " : "") + f0(o.speed) + " km/h" : "–"], ["Ergebnis", oc[0]]];
+    const bw = 230 * u, bh = (rows.length * 26 + 16) * u, x0 = W - bw - pad, y0 = pad;
+    c.fillStyle = "rgba(0,0,0,.62)"; roundRect(c, x0, y0, bw, bh, 10 * u); c.fill();
+    rows.forEach(([l, v], i) => {
+      const y = y0 + (i * 26 + 30) * u;
+      c.font = `500 ${15 * u}px -apple-system,system-ui,sans-serif`; c.fillStyle = "#a3b0a8"; c.textAlign = "left"; c.fillText(l, x0 + 12 * u, y);
+      c.font = `700 ${16 * u}px -apple-system,system-ui,sans-serif`; c.fillStyle = i === 0 ? (o.score >= .75 ? "#9be36b" : o.score >= .5 ? "#f3b74f" : "#ff6f61") : "#fff"; c.textAlign = "right"; c.fillText(v, x0 + bw - 12 * u, y);
+    });
+    c.textAlign = "left";
+  }
+}
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 
 /* =========================================================================
    SCHUSSERKENNUNG + KENNZAHLEN
@@ -988,34 +1389,44 @@ function velAt(F, i, w) { // Regressions-Geschwindigkeit (mm/s) um Bild i, Fenst
   return [(n * stx - st * sx) / den, (n * sty - st * sy) / den];
 }
 
-function detectShots(TR, g) {
+function detectShots(TR, g, coarse) {
+  const thr = (coarse ? 0.6 : SET.shotThr) * 1000; // grobe Suche: zwischen zwei Bildern liegt oft der Schlag selbst
   const F = TR.frames, fps = TR.fps || 30, w = Math.max(1.5 / fps, 0.03);
   const vx = new Float32Array(F.length).fill(NaN), vy = new Float32Array(F.length).fill(NaN);
   for (let i = 0; i < F.length; i++) if (F[i].f) { const v = velAt(F, i, w); vx[i] = v[0]; vy[i] = v[1]; }
   TR._vx = vx; TR._vy = vy;
   const inZone = i => F[i].f && Math.abs(F[i].gy - g.rodY) <= SET.rodZone && Math.abs(F[i].gx) <= 330;
-  const shots = []; let calmStart = -1, armed = false, armT = 0, coolUntil = -1;
+  const shots = []; let calmStart = -1, armed = false, armT = 0, coolUntil = -1, lastInZ = -9, lastSg = -1;
   for (let i = 0; i < F.length; i++) {
     const fr = F[i];
     if (fr.t < coolUntil) continue;
+    // Ballkontrolle: Ball liegt oder bewegt sich mindestens 0,15 s an der Dreierreihe (Antäuscher und Ziehen inklusive)
     if (inZone(i)) {
-      const spd = Math.hypot(vx[i] || 0, vy[i] || 0);
-      if (spd < 250) { if (calmStart < 0) calmStart = fr.t; if (fr.t - calmStart >= 0.2) { if (!armed) armT = calmStart; armed = true; } }
-      else calmStart = -1;
-    } else if (fr.f) { calmStart = -1; armed = false; }
+      if (calmStart < 0 || fr.sg !== lastSg) calmStart = fr.t;
+      lastInZ = fr.t; lastSg = fr.sg;
+      if (fr.t - calmStart >= 0.15) { if (!armed) armT = calmStart; armed = true; }
+    } else if (fr.f && fr.t - lastInZ > 0.12) { calmStart = -1; armed = false; } // einzelne Fehlerkennungen woanders brechen die Ballkontrolle nicht ab
     if (!armed || !inZone(i)) continue;
     // nächstes gefundenes Bild
-    let j = i + 1; while (j < F.length && !F[j].f && F[j].t - fr.t < 0.5) j++;
+    let j = i + 1; while (j < F.length && !F[j].f && F[j].t - fr.t < 0.5 && F[j].sg === fr.sg) j++;
+    if (j < F.length && F[j].sg !== fr.sg) continue; // Clip-Ende: keine Aussage möglich
     let onset = false, kind = "";
     if (j < F.length && F[j].f) {
       const dt = F[j].t - fr.t, dy = F[j].gy - fr.gy;
-      if (dy < -35 && -dy / dt > SET.shotThr * 1000 && dt < 0.25) { onset = true; kind = "bahn"; }
+      if (dy < -35 && -dy / dt > thr && dt < 0.25) { onset = true; kind = "bahn"; }
       else if (dt >= 0.22 && Math.hypot(F[j].gx - fr.gx, F[j].gy - fr.gy) > 90) { onset = true; kind = "weg"; }
+      else if (Math.hypot(F[j].gx - fr.gx, F[j].gy - fr.gy) > 90 && Math.hypot(F[j].gx - fr.gx, F[j].gy - fr.gy) / dt > thr) { onset = true; kind = "weg"; } // Ball schlagartig verschwunden, Erkennung springt woandershin
     } else if (j >= F.length || F[j].t - fr.t >= 0.5) { onset = true; kind = "weg"; }
     if (onset) {
       // Ball kurz darauf wieder an derselben Stelle? Dann war es nur ein Aussetzer der Erkennung
       let back = false;
-      for (let q = i + 1; q < F.length && F[q].t - fr.t < 0.25; q++) if (F[q].f && q > j && Math.hypot(F[q].gx - fr.gx, F[q].gy - fr.gy) < 25) { back = true; break; }
+      for (let q = i + 1; q < F.length && F[q].t - fr.t < (kind === "weg" ? 0.5 : 0.25) && F[q].sg === fr.sg; q++) {
+        if (!F[q].f || q < j) continue;
+        // "weg": Ball ist kurz darauf wieder an der Dreierreihe -> war nur verdeckt/falsch erkannt
+        if (kind === "weg" ? (inZone(q) && Math.abs(F[q].gx - fr.gx) < 80 && F[q].t - fr.t > 0.03) : Math.hypot(F[q].gx - fr.gx, F[q].gy - fr.gy) < 25) { back = true; break; }
+      }
+      // nur verdeckt? Ball taucht kurz darauf an derselben Stelle wieder auf
+      if (!back && kind === "weg") for (let q = j; q < F.length && F[q].t - fr.t < 2 && F[q].sg === fr.sg; q++) if (F[q].f) { if (Math.hypot(F[q].gx - fr.gx, F[q].gy - fr.gy) < 30) back = true; break; }
       if (back) continue;
       shots.push({ i, armT, kind });
       armed = false; calmStart = -1; coolUntil = fr.t + 0.45;
@@ -1074,14 +1485,14 @@ function analyzeShot(TR, g, sh) {
     if (p.gy > lastGy + 12) { rebound = post.length > 0 || p.gy > fr.gy - 10; break; }
     if (p.gy < fr.gy - 15) {
       // Bahn muss plausibel weiterlaufen: Tempo darf nicht plötzlich einbrechen (sonst falscher Fleck)
-      const prev = post.length ? post[post.length - 1] : { x: fr.gx, y: fr.gy, t: fr.t };
-      const v = Math.hypot(p.gx - prev.x, p.gy - prev.y) / Math.max(1e-3, p.t - prev.t);
-      if (post.length && v < 0.4 * post[0].v) break;
-      post.push({ x: p.gx, y: p.gy, t: p.t, len: p.len, v }); lastGy = p.gy;
+      // Tempo seit dem Lösen darf nicht plötzlich einbrechen (sonst falscher Fleck)
+      const v = Math.hypot(p.gx - fr.gx, p.gy - fr.gy) / Math.max(1e-3, p.t - fr.t);
+      if (post.length && (v < 0.4 * post[0].v || p.gy > post[post.length - 1].y + 3)) break;
+      post.push({ x: p.gx, y: p.gy, t: p.t, len: p.len, v, q }); lastGy = p.gy;
     }
-    if (p.gy < -30) break;
+    if (p.gy < 0) break; // Torlinie überquert: Bewegungen im Tor gehören nicht mehr zur Schussbahn
   }
-  o.nPost = post.length;
+  o.nPost = post.length; o.postI = post.map(p => p.q);
   // Linie x = a + b*y (fallende y = Richtung Tor)
   let pts = post.map(p => [p.x, p.y]);
   if (pts.length < 2) pts = [[fr.gx, fr.gy], ...pts];
@@ -1102,9 +1513,11 @@ function analyzeShot(TR, g, sh) {
   // Ergebnis
   const half = g.goalW / 2;
   let nextSeen = null; for (let q = i + 1; q < F.length; q++) { if (F[q].t - fr.t > 1.2) break; if (F[q].f && F[q].gy > 20 && F[q].t - fr.t > 0.05 && !post.some(p => p.t === F[q].t)) { nextSeen = F[q]; break; } }
-  if (rebound || (nextSeen && nextSeen.t - fr.t < 0.7 && post.length)) o.outcome = "gehalten";
+  const reached = post.some(p => p.y < 8);
+  if (rebound && !reached) o.outcome = "gehalten";
   else if (fin(o.xCross) && Math.abs(o.xCross) > half + 5) o.outcome = "daneben";
-  else if (fin(o.xCross) && post.length) o.outcome = "tor";
+  else if (reached) o.outcome = "tor";
+  else if (post.length && nextSeen && nextSeen.t - fr.t < 0.7) o.outcome = "gehalten";
   else o.outcome = "unklar";
   // Verlässlichkeit
   o.qAngle = post.length >= 2 ? "g" : post.length === 1 ? "w" : "b";
@@ -1114,6 +1527,12 @@ function analyzeShot(TR, g, sh) {
   return o;
 }
 
+/* Gehört Bild q zur sichtbaren Ballspur dieses Schusses? (blendet Fehlerkennungen aus) */
+function trailOK(o, q) {
+  const F = S.track.frames, r = F[q]; if (!r || !r.f || r.sg !== F[o.i].sg) return false;
+  if (q <= o.i) return r.t >= o.armT - 0.01 && Math.abs(r.gy - GEO.rodY) <= SET.rodZone * 1.3 && Math.abs(r.gx) <= 330;
+  return !!(o.postI && o.postI.includes(q));
+}
 function targetOf(o, g) {
   const half = g.goalW / 2;
   if (SET.targetMode !== "auto") return SET.targetMode;
@@ -1232,14 +1651,15 @@ $("resBack").onclick = () => { stopPlay(); show("sHome"); renderHome(); };
 function openResults() { show("sRes"); $("resTitle").textContent = S.title || "Session"; renderRes(); }
 async function openSaved(s) {
   S = s; GEO = buildGeo(S.calib);
-  S.hasVideo = videoInfo && videoInfo.size === S.videoSize;
-  recompute(); openResults();
+  S.hasVideo = !!(videoInfo && videoInfo.size === S.videoSize);
+  if (S.hasVideo) videoInfo.factor = S.factor || 1;
+  if (S.track) { recompute(); openResults(); } else openClips();
 }
 function saveS() { if (S) DB.put(serial(S)); }
 function serial(S) {
   const o = Object.assign({}, S);
-  const T = S.track; o.track = { fps: T.fps, slowmo: T.slowmo, frames: T.frames };
-  delete o.hasVideo; return o;
+  if (S.track) { const T = S.track; o.track = { fps: T.fps, frames: T.frames }; }
+  delete o.hasVideo; delete o._P; return o;
 }
 const OUT = { tor: ["Tor", "g"], gehalten: ["Gehalten", "w"], daneben: ["Daneben", "b"], unklar: ["Unklar", ""] };
 const TGT = { links: "Ecke links", rechts: "Ecke rechts", mitte: "Mitte" };
@@ -1394,12 +1814,13 @@ $("resMore").onclick = () => {
     <label class="fld">Name<input id="mName" value="${esc(S.title || "")}" placeholder="z. B. Snake Mittelauflage links"></label><div style="height:10px"></div>
     <div class="fld">Ziel für alle Schüsse<div class="opts" id="mTgt">${["auto", "links", "rechts", "mitte"].map(k => `<button data-k="${k}" class="${SET.targetMode === k ? "on" : ""}">${k === "auto" ? "Automatisch" : TGT[k]}</button>`).join("")}</div></div>
     <div class="tiny" style="margin:6px 0 12px">Automatisch: Treffpunkt außen = Eckschuss, mittig = Mitte. Einzelne Schüsse lassen sich im Schuss selbst ändern.</div>
-    <div class="row wrapr" style="gap:8px"><button class="btn" id="mCsv">CSV exportieren</button><button class="btn" id="mRecal">Neu kalibrieren</button><button class="btn" id="mDel" style="color:var(--bad)">Session löschen</button></div>
+    <div class="row wrapr" style="gap:8px"><button class="btn" id="mClips">Clips &amp; Video-Export</button><button class="btn" id="mCsv">CSV exportieren</button><button class="btn" id="mRecal">Neu kalibrieren</button><button class="btn" id="mDel" style="color:var(--bad)">Session löschen</button></div>
     <div style="height:12px"></div><button class="btn pri wide" id="mClose">Fertig</button>`;
   $("shMore").classList.add("on");
   $("mName").oninput = e => { S.title = e.target.value; $("resTitle").textContent = S.title || "Session"; };
   In.querySelectorAll("#mTgt button").forEach(b => b.onclick = () => { SET.targetMode = b.dataset.k; saveSet(); In.querySelectorAll("#mTgt button").forEach(x => x.classList.toggle("on", x === b)); recompute(); renderRes(); });
   $("mCsv").onclick = exportCSV;
+  $("mClips").onclick = () => { $("shMore").classList.remove("on"); saveS(); openClips(); };
   $("mRecal").onclick = () => { if (!S.hasVideo) { toast("Dafür das Video erneut wählen."); return; } $("shMore").classList.remove("on"); startCalibration({ name: "", calib: S.calib }); };
   $("mDel").onclick = async () => { if (!confirm("Session wirklich löschen?")) return; await DB.del(S.id); $("shMore").classList.remove("on"); show("sHome"); renderHome(); };
   $("mClose").onclick = () => { $("shMore").classList.remove("on"); saveS(); };
@@ -1463,7 +1884,7 @@ function drawFrame2(cv, i, o) {
   if (o) {
     // Ballspur: Antäuscher-Zeit grau, Schussbewegung grün, Schuss orange
     const a = Math.max(0, frameIdxBefore(o.armT)), end = Math.min(i, F.length - 1);
-    const seg = (from, to, col) => { c.strokeStyle = col; c.lineWidth = 2.2 * d; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!r.f) continue; st ? c.lineTo(r.ix * k, r.iy * k) : c.moveTo(r.ix * k, r.iy * k); st = true; } c.stroke(); };
+    const seg = (from, to, col) => { c.strokeStyle = col; c.lineWidth = 2.2 * d; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!trailOK(o, q)) continue; st ? c.lineTo(r.ix * k, r.iy * k) : c.moveTo(r.ix * k, r.iy * k); st = true; } c.stroke(); };
     seg(a, Math.min(o.s, end), "rgba(200,210,205,.55)");
     if (end >= o.s) seg(o.s, Math.min(o.i, end), "#9be36b");
     if (end > o.i) seg(o.i, end, "#f3b74f");
@@ -1546,14 +1967,14 @@ function renderShotBody() {
 function drawTop(cv, o) {
   if (!cv) return; const [c, w, h] = prepChart(cv, 220);
   const F = S.track.frames, g = GEO, half = g.goalW / 2;
-  const xs = [], ys = []; for (let q = Math.max(0, frameIdxBefore(o.armT)); q <= Math.min(F.length - 1, o.i + 40); q++) if (F[q].f) { xs.push(F[q].gx); ys.push(F[q].gy); }
+  const xs = [], ys = []; for (let q = Math.max(0, frameIdxBefore(o.armT)); q <= Math.min(F.length - 1, o.i + 80); q++) if (trailOK(o, q)) { xs.push(F[q].gx); ys.push(F[q].gy); }
   const xr = Math.max(half + 40, ...xs.map(Math.abs)) + 20, ytop = Math.max(g.rodY + 60, ...ys.filter(fin)) + 10;
   const sc = Math.min((w - 20) / (2 * xr), (h - 20) / (ytop + 40));
   const P = (x, y) => [w / 2 + x * sc, h - 14 - (y + 20) * sc];
   c.fillStyle = "rgba(255,255,255,.03)"; let a = P(-xr, ytop), b = P(xr, -20); c.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
   c.strokeStyle = "#6cc4ff"; c.lineWidth = 3; a = P(-half, 0); b = P(half, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
   c.strokeStyle = "rgba(243,183,79,.35)"; c.setLineDash([4, 4]); c.lineWidth = 1; a = P(-xr, g.rodY); b = P(xr, g.rodY); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]);
-  const seg = (from, to, col) => { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!r || !r.f) continue; const p = P(r.gx, r.gy); st ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); st = true; } c.stroke(); };
+  const seg = (from, to, col) => { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!trailOK(o, q)) continue; const p = P(r.gx, r.gy); st ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); st = true; } c.stroke(); };
   seg(Math.max(0, frameIdxBefore(o.armT)), o.s, "rgba(200,210,205,.5)"); seg(o.s, o.i, "#9be36b"); seg(o.i, Math.min(F.length - 1, frameIdxBefore(o.t + 0.6)), "#f3b74f");
   if (fin(o.xCross)) { const fr = F[o.i]; a = P(fr.gx, fr.gy); b = P(o.xCross, 0); c.strokeStyle = "rgba(243,183,79,.8)"; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); c.fillStyle = OCOL[o.outcome]; c.beginPath(); c.arc(b[0], b[1], 5, 0, 7); c.fill(); }
   c.fillStyle = "#6f7c74"; c.fillText("Tor", P(half, 0)[0] + 6, P(0, 0)[1] + 4); c.fillText("Dreierreihe", 8, P(0, g.rodY)[1] - 4);
@@ -1580,10 +2001,12 @@ function openSettings() {
     <div class="sgrid">${num("shotThr", "Schuss ab", 0.1, "m/s Richtung Tor")}${num("latMin", "Ball bewegt ab", 0.01, "m/s seitlich")}
       ${num("pauseMs", "Pause trennt Antäuscher", 10, "ms")}${num("rodZone", "Zone um Ruheposition", 5, "mm")}
       ${num("roiBack", "Bereich hinter der Stange", 10, "mm")}${num("ballMM", "Balldurchmesser", 0.5, "mm")}</div>
+    <div class="sec">Clips</div>
+    <div class="sgrid">${num("clipBefore", "Vor dem Schuss", 0.1, "echte s")}${num("clipAfter", "Nach dem Schuss", 0.1, "echte s")}</div>
     <div class="sec">Video</div>
     <div class="sgrid"><label class="fld">Analyse-Auflösung<select data-k="procRes">${[480, 640, 960, 1280].map(v => `<option ${SET.procRes == v ? "selected" : ""} value="${v}">${v} px${v === 640 ? " (Standard)" : v >= 960 ? " (genauer, langsamer)" : " (schnell)"}</option>`).join("")}</select></label>
-      <label class="fld">Aufnahme-FPS (Zeitlupe)<select data-k="recFps">${[0, 120, 240].map(v => `<option ${SET.recFps == v ? "selected" : ""} value="${v}">${v ? v + " FPS" : "Automatisch (Videozeit)"}</option>`).join("")}</select></label></div>
-    <div class="tiny">Aufnahme-FPS nur setzen, wenn ein Zeitlupenvideo verlangsamt abgespeichert wurde und die App eine zu niedrige Bildrate anzeigt. Gilt für neue Analysen.</div>
+      <label class="fld">Suchtempo<select data-k="scanSpeed">${[[1, "Gründlich (1×)"], [1.5, "Standard (1,5×)"], [2, "Schnell (2×)"]].map(([v, l]) => `<option ${SET.scanSpeed == v ? "selected" : ""} value="${v}">${l}</option>`).join("")}</select></label>
+      <label class="fld">Such-Auflösung<select data-k="scanRes">${[400, 560, 720].map(v => `<option ${SET.scanRes == v ? "selected" : ""} value="${v}">${v} px${v === 560 ? " (Standard)" : ""}</option>`).join("")}</select></label></div>
     <div style="height:14px"></div>
     <div class="row"><button class="btn ghost" id="sReset">Standard</button><span class="grow"></span><button class="btn pri" id="sOk">Fertig</button></div>`;
   $("shSet").classList.add("on");
@@ -1593,13 +2016,13 @@ function openSettings() {
   $("sReset").onclick = () => { const tm = SET.targetMode; SET = Object.assign({}, DEF, { targetMode: tm }); saveSet(); openSettings(); };
   $("sOk").onclick = closeSettings;
 }
-function closeSettings() { $("shSet").classList.remove("on"); if (S && $("sRes").classList.contains("on")) { recompute(); renderRes(); saveS(); } else if (S && $("sShot").classList.contains("on")) { recompute(); renderShotBody(); } }
+function closeSettings() { $("shSet").classList.remove("on"); if (S && S.track && $("sRes").classList.contains("on")) { recompute(); renderRes(); saveS(); } else if (S && S.track && $("sShot").classList.contains("on")) { recompute(); renderShotBody(); } }
 $("shSet").onclick = e => { if (e.target.id === "shSet") closeSettings(); };
 
 /* Start */
 try { if (window.self !== window.top) document.documentElement.classList.add("inframe"); } catch (e) { document.documentElement.classList.add("inframe"); }
 renderHome();
-window.__sa = { grabFrame, dbgFrame: async t => { await seekTo(t); const { P, BG } = window._dbg; DBG = []; const d = grabProc(P); const c = findCandidates(P, BG, d); const r = { dbg: DBG, cands: c, rmin: P.rmin, rmax: P.rmax, thrY: BG.thrY, thrS: BG.thrS, x0: P.x0, y0: P.y0, k: P.k }; DBG = null; return r; }, get S() { return S; }, get GEO() { return GEO; }, get CAL() { return CAL; }, SET, recompute, startAnalysis, buildGeo, calRender, calDraw, setCal: c => { CAL = c; } };
+window.__sa = { grabFrame, get videoInfo() { return videoInfo; }, openClips, startExport: o => runExport(o), clipSegs: () => clipSegments(), dbgFrame: async t => { await seekTo(t); const { P, BG } = window._dbg; DBG = []; const d = grabProc(P); const c = findCandidates(P, BG, d); const r = { dbg: DBG, cands: c, rmin: P.rmin, rmax: P.rmax, thrY: BG.thrY, thrS: BG.thrS, x0: P.x0, y0: P.y0, k: P.k }; DBG = null; return r; }, get S() { return S; }, get GEO() { return GEO; }, get CAL() { return CAL; }, SET, recompute, startClipAnalysis, startScan, buildGeo, calRender, calDraw, setCal: c => { CAL = c; } };
 </script>
 </body>
 </html>
