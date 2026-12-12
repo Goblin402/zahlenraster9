@@ -919,6 +919,7 @@ function comps(m, w, h, cb, minN) {
 
 /* Tracker: wählt pro Bild den plausibelsten Kandidaten */
 function makeTracker() { return { p: null, v: [0, 0], t: 0, lost: 99 }; }
+function gAt(P, x, y) { const xi = Math.round(x), yi = Math.round(y); if (xi < 0 || yi < 0 || xi >= P.bw || yi >= P.bh) return [NaN, NaN]; const j = yi * P.bw + xi; return P.roi[j] ? [P.gxb[j], P.gyb[j]] : [NaN, NaN]; }
 function trackStep(T, cands, t, P) {
   let best = null;
   if (T.p && T.lost < 0.35) {
@@ -933,6 +934,19 @@ function trackStep(T, cands, t, P) {
       if (d > gate) continue;
       const cost = d / gate - c.q * 0.35 - (c.kind === 1 ? 0.15 : 0);
       if (cost < bd) { bd = cost; best = c; }
+    }
+  }
+  // Schuss: der Ball springt plötzlich weit Richtung Tor – außerhalb des normalen Suchfensters
+  if (!best && T.p && T.lost < 0.12 && GEO) {
+    const g0 = gAt(P, T.p[0], T.p[1]), dt = Math.max(1e-3, t - T.t);
+    if (fin(g0[1]) && Math.abs(g0[1] - GEO.rodY) <= SET.rodZone * 1.5) {
+      let bd = 1e9;
+      for (const c of cands) {
+        const g1 = gAt(P, c.x, c.y); if (!fin(g1[1])) continue;
+        const dy = g0[1] - g1[1], dmm = Math.hypot(g1[0] - g0[0], dy);
+        if (dy < 15 || dmm > 16000 * dt + 40 || Math.abs(g1[0] - g0[0]) > dy * 1.2 + 30) continue; // nach vorn, höchstens ~58 km/h, nicht zu schräg
+        const cost = -dy / 100 - c.q * 0.3; if (cost < bd) { bd = cost; best = c; }
+      }
     }
   }
   if (!best) { // neu suchen: bester weißer, runder Fleck – bevorzugt dort, wo der Ball liegen bleibt (Dreierreihe)
