@@ -1101,7 +1101,7 @@ function layoutClipStage() {
 }
 function renderClips() {
   const B = $("clBody"), act = (S.clips || []).filter(c => !c.del), segs = S.hasVideo ? clipSegments() : [];
-  const realSum = act.length * (S.before + S.after);
+  const realSum = S.hasVideo ? segs.reduce((x, g) => x + g.b - g.a, 0) / fac() : act.length * (S.before + S.after); // tatsächliche Länge, am Videoanfang/-ende gekürzt
   B.innerHTML = `
     ${S.hasVideo ? "" : videoNeeded()}
     <div class="row wrapr" style="gap:6px;margin-bottom:10px">
