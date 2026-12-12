@@ -358,7 +358,9 @@ $("file").onchange = async e => {
   toast("Bildrate wird gemessen …", 1500);
   const fps = await measureFps();
   videoInfo.fps = fps || 30;
-  videoInfo.factor = 1;
+  // Zuletzt gewählten Zeitlupenfaktor vorschlagen (iPhone-Zeitlupen kommen fast immer verlangsamt mit 30 Bildern/s an)
+  let lastF = 1; try { lastF = +localStorage.getItem("sa-factor") || 1; } catch (e) {}
+  videoInfo.factor = videoInfo.fps >= 100 ? 1 : lastF;
   if (pendingReload) {
     const s = pendingReload; pendingReload = null;
     if (s.videoSize !== f.size) toast("Achtung: anderes Video als bei der Analyse.", 3000);
@@ -513,10 +515,10 @@ function calRender() {
       (setups.length ? `<div style="height:8px"></div><div class="fld">Gespeicherte Aufstellung verwenden<select id="calSetup"><option value="">– neu kalibrieren –</option>${setups.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("")}</select></div>` : "");
     const fps = videoInfo.fps || 0, hi = fps >= 100;
     ex.insertAdjacentHTML("afterbegin", `<div class="row wrapr" style="gap:6px;margin-bottom:8px"><span class="chip ${hi ? "g" : "w"} num">${fps ? f0(fps) + " Bilder/s" : "Bildrate unbekannt"}${hi ? " · Zeitlupe-Original ✓" : ""}</span></div>` +
-      (hi ? "" : `<div class="tiny" style="margin-bottom:6px">Ist das eine verlangsamt gespeicherte Zeitlupe? Dann den Faktor wählen, sonst stimmen Zeiten und Tempo nicht.</div>
+      (hi ? "" : `<div class="tiny" style="margin-bottom:6px">iPhone-Zeitlupen kommen beim Import verlangsamt mit 30 Bildern/s an – alle Bilder sind trotzdem drin. Bei 240-FPS-Zeitlupe ×8 wählen, bei 120 FPS ×4, bei normalem Video „Normal“.</div>
       <div class="seg" id="calFac" style="margin-bottom:10px"><button data-f="1">Normal</button><button data-f="4">Zeitlupe ×4</button><button data-f="8">Zeitlupe ×8</button></div>`));
     const fb = ex.querySelectorAll("#calFac button"), uf = () => fb.forEach(b => b.classList.toggle("on", +b.dataset.f === (videoInfo.factor || 1)));
-    fb.forEach(b => b.onclick = () => { videoInfo.factor = +b.dataset.f; uf(); }); uf();
+    fb.forEach(b => b.onclick = () => { videoInfo.factor = +b.dataset.f; try { localStorage.setItem("sa-factor", videoInfo.factor); } catch (e) {} uf(); }); uf();
     let tm = 0;
     $("calScrub").oninput = e => { const t = e.target.value / 1000 * (videoInfo.dur || 0); $("calT").textContent = tfmt(t); clearTimeout(tm); tm = setTimeout(() => grabFrame(t), 60); };
     if ($("calSetup")) $("calSetup").onchange = e => { if (e.target.value !== "") applySetup(setups[+e.target.value]); };
