@@ -314,7 +314,7 @@ const DEF = {
   latMin: 0.08,          // m/s ab hier gilt der Ball als seitlich bewegt
   pauseMs: 120,          // Ruhe, die Antäuscher von der eigentlichen Schussbewegung trennt
   rodZone: 60,           // mm um die Ruheposition an der Dreierreihe
-  roiBack: 220,          // mm Analysebereich hinter der Stange
+  roiBack: 60,           // mm Analysebereich hinter der Ruheposition (weiter hinten stehen nur Figurenköpfe und die Stange)
   wPos: 1, wAng: 1, wLat: 1, wSpd: 0,
   angTol: 3, angMax: 15, // Grad
   latMode: "konstanz", latTarget: 1.2, latSpread: 0.5,
@@ -324,6 +324,9 @@ const DEF = {
 };
 let SET = Object.assign({}, DEF);
 try { Object.assign(SET, JSON.parse(localStorage.getItem("sa-settings") || "{}")); } catch (e) {}
+// alte Standardwerte auf neue umstellen (nur wenn nie selbst geändert)
+if (SET.roiBack === 220) SET.roiBack = 60;
+if (SET.anFps === 50) SET.anFps = 120;
 function saveSet() { try { localStorage.setItem("sa-settings", JSON.stringify(SET)); } catch (e) {} }
 
 /* ---------------- Speicher (IndexedDB) ---------------- */
@@ -940,10 +943,10 @@ async function buildBackground(P, g, onProg, times) {
     }
     onProg((s + 1) / N);
   }
-  const bgY = new Uint8Array(n), bgM = new Uint8Array(n), stat = new Uint8Array(n), tmp = new Uint8Array(N);
+  const bgY = new Uint8Array(n), bgM = new Uint8Array(n), bgH = new Uint8Array(n), stat = new Uint8Array(n), tmp = new Uint8Array(N);
   for (let j = 0; j < n; j++) {
     for (let s = 0; s < N; s++) tmp[s] = Ys[j * N + s];
-    tmp.sort(); bgY[j] = tmp[Math.floor(N * 0.2)]; bgM[j] = tmp[N >> 1]; // 20-%-Wert: ein oft ruhender Ball landet nicht im Hintergrund
+    tmp.sort(); bgY[j] = tmp[Math.floor(N * 0.2)]; bgM[j] = tmp[N >> 1]; bgH[j] = tmp[Math.min(N - 1, Math.floor(N * 0.85))]; // 20-%-Wert: ein oft ruhender Ball landet nicht im Hintergrund
     stat[j] = wht[j] >= N * 0.8 ? 1 : 0; // fast immer weiß = feste weiße Teile (Linien, Bande)
   }
   // Der Ball liegt oft lange an derselben Stelle der Dreierreihe. Dort darf er nicht als "fester weißer Teil" verschwinden.
@@ -954,7 +957,7 @@ async function buildBackground(P, g, onProg, times) {
     const jr = Math.round(ry) * P.bw + Math.round(rx), re = (jr >= 0 && jr < n && P.rexp[jr]) || P.rmin;
     rest = { x: rx, y: ry, r: re * 2.6 };
   }
-  const BG = { bgY, bgM, stat, thrY, thrS, ballY: g.ballCol.Y, bl: [], rest };
+  const BG = { bgY, bgM, bgH, stat, thrY, thrS, ballY: g.ballCol.Y, bl: [], rest };
   // Feste Störer (Bandenkanten, Glanzstellen), die in fast jedem Probebild als "Ball" auftauchen, auf eine Sperrliste
   const cl = [];
   samples.forEach((d, si) => findCandidates(P, BG, d).filter(c => c.kind === 1).forEach(c => {
@@ -980,7 +983,9 @@ function findCandidates(P, BG, d) {
     // Weiß-Maske auch außerhalb des Analysebereichs, damit Banden am Rand als große Fläche erkannt werden
     const R = d[j * 4], G = d[j * 4 + 1], B = d[j * 4 + 2], Y = (R + 2 * G + B) >> 2, Sx = Math.max(R, G, B) - Math.min(R, G, B);
     if (Y > BG.thrY && Sx < BG.thrS) { wa[j] = 1; if (!BG.stat[j]) wm[j] = 1; } // wa: alles Weiße, wm: ohne feste Teile
-    if (roi[j] && Y - BG.bgM[j] > 30 && Y > BG.bgM[j] + 0.3 * (BG.ballY - BG.bgM[j]) && Sx < BG.thrS + 30) dm[j] = 1;
+    // bewegter heller Fleck: heller als der Normalfall UND heller als das Hellste, was hier sonst vorkommt
+    // (eine wegdrehende schwarze Figur legt nur Feld frei – das ist nie heller als das Feld selbst)
+    if (roi[j] && Y - BG.bgM[j] > 30 && Y > BG.bgM[j] + 0.3 * (BG.ballY - BG.bgM[j]) && (!BG.bgH || Y - BG.bgH[j] > 15) && Sx < BG.thrS + 30) dm[j] = 1;
   }
   // Ball-Detektor: innen fast komplett weiß (dicker als Linien, Stangenglanz), außen herum wenig Weiß.
   const I = new Uint32Array((bw + 1) * (bh + 1)), W1 = bw + 1;
@@ -1114,7 +1119,7 @@ function trackStep(T, cands, t, P) {
     for (const c of cands) {
       if (c.kind !== 1) continue;
       // Ball nur kurz verdeckt (z. B. vom Fuß beim Einklemmen)? Dann nicht quer übers Feld springen
-      if (T.p && t - T.t < 0.12 && Math.hypot(c.x - T.p[0], c.y - T.p[1]) > c.re * 6) continue;
+      if (T.p && t - T.t < 0.12 && Math.hypot(c.x - T.p[0], c.y - T.p[1]) > c.re * 4) continue;
       const j = Math.round(c.y) * P.bw + Math.round(c.x), gy = P.gyb[j];
       const q = c.q + (fin(gy) && GEO && Math.abs(gy - GEO.rodY) <= SET.rodZone * 1.5 ? 0.25 : 0);
       if (q > bq) { bq = q; best = c; }
@@ -1511,7 +1516,7 @@ async function refineShots(P, BG, onProg, onInfo) {
   const fine = w => { const arr = []; for (const o of S.shots) { const r = fr[o.i]; if (r && r.vt >= w.a && r.vt <= w.b) arr.push(r.vt); } return arr; };
   const plan = wins.map(w => {
     const n0 = Math.max(0, Math.ceil(w.a / fd - 0.5)), n1 = Math.floor(w.b / fd - 0.5), rel = fine(w), list = [];
-    const dense = t => vfps < 100 || !rel.length || rel.some(v => t >= v - 0.06 * f && t <= v + 0.2 * f);
+    const dense = t => vfps * f < 100 || (rel.length && rel.some(v => t >= v - 0.06 * f && t <= v + 0.2 * f)); // echte Bildrate zählt (Zeitlupe ×8 mit 30 Bildern/s = 240)
     for (let n = n0; n <= n1; n++) { const t = (n + 0.5) * fd; if (dense(t) || n % 2 === 0) list.push(t); }
     return list;
   });
@@ -1740,8 +1745,18 @@ function detectShots(TR, g, coarse) {
       if (back) continue;
       // "bahn": danach muss der Ball wirklich Richtung Tor weiterlaufen – liegt er stattdessen gleich wieder an der Dreierreihe, war es ein Fehlsprung
       if (kind === "bahn" && !coarse) { // bei der groben Suche lieber einen Clip zu viel – die Analyse entscheidet
-        let prog = false, again = false;
-        for (let q = j; q < F.length && F[q].t - fr.t < 0.12 && F[q].sg === fr.sg; q++) { if (!F[q].f) continue; if (F[q].gy < fr.gy - 60) { prog = true; break; } if (q > j && inZone(q)) { again = true; break; } }
+        // Bezug ist die Ruheposition kurz vor dem Lösen (nicht ein einzelnes Bild – das kann ein Fehlgriff sein)
+        const rg = []; for (let q = i; q >= 0 && fr.t - F[q].t < 0.15 && F[q].sg === fr.sg; q--) if (F[q].f && inZone(q)) rg.push(F[q].gy);
+        const restGy = rg.length ? median(rg) : fr.gy;
+        // Zurück an der Dreierreihe zählt nur als Fehlsprung, wenn die Erkennung dorthin zurückSPRINGT.
+        // Rollt der Ball stetig zurück (z. B. direkt am Verteidiger abgeprallt), war es ein geblockter Schuss.
+        let prog = false, again = false, pq = j;
+        for (let q = j; q < F.length && F[q].t - fr.t < 0.12 && F[q].sg === fr.sg; q++) {
+          if (!F[q].f) continue;
+          if (F[q].gy < Math.min(fr.gy, restGy) - 40) { prog = true; break; }
+          if (q > j && inZone(q) && Math.hypot(F[q].gx - F[pq].gx, F[q].gy - F[pq].gy) > 30) { again = true; break; }
+          pq = q;
+        }
         if (!prog && again) continue;
       }
       shots.push({ i, armT, kind });
@@ -1799,7 +1814,7 @@ function analyzeShot(TR, g, sh) {
   }
   o.fakes = fakes;
   // --- Schussbahn nach dem Lösen
-  const post = []; let rebound = false, lastGy = fr.gy;
+  const post = []; let rebound = false, deflect = false, lastGy = fr.gy;
   for (let q = i + 1; q < F.length && F[q].t - fr.t <= 0.6; q++) {
     if (!F[q].f) continue;
     const p = F[q];
@@ -1809,6 +1824,15 @@ function analyzeShot(TR, g, sh) {
       // Tempo seit dem Lösen darf nicht plötzlich einbrechen (sonst falscher Fleck)
       const v = Math.hypot(p.gx - fr.gx, p.gy - fr.gy) / Math.max(1e-3, p.t - fr.t);
       if (post.length && (v < 0.4 * post[0].v || p.gy > post[post.length - 1].y + 3)) break;
+      // Richtung knickt ab (Ball prallt an einer Figur ab): ab hier nicht mehr zur Schussbahn zählen
+      if (!window.__noDefl && post.length >= 3) {
+        // Richtung aus der bisherigen Bahn (erster bis letzter Punkt) gegen den neuen Abschnitt; Abschnitt muss lang genug sein
+        const a0 = post[0], z = post[post.length - 1];
+        if (z.y < a0.y - 40 && Math.hypot(p.gx - z.x, p.gy - z.y) > 25) {
+          const d0 = Math.atan2(z.x - a0.x, a0.y - z.y), d1 = Math.atan2(p.gx - z.x, z.y - p.gy);
+          if (Math.abs(d1 - d0) > 25 * Math.PI / 180) { deflect = true; break; }
+        }
+      }
       post.push({ x: p.gx, y: p.gy, t: p.t, len: p.len, v, q }); lastGy = p.gy;
     }
     if (p.gy < 0) break; // Torlinie überquert: Bewegungen im Tor gehören nicht mehr zur Schussbahn
@@ -1837,8 +1861,9 @@ function analyzeShot(TR, g, sh) {
   const reached = post.some(p => p.y < 8);
   // Ball nahe der Torlinie aus dem Blick verschwunden, Linie zielt ins Tor, danach nicht mehr auf dem Feld: Tor
   const lastP = post[post.length - 1];
-  const vanished = post.length >= 2 && lastP.y < 70 && !rebound && !nextSeen && fin(o.xCross) && Math.abs(o.xCross) <= half - 5;
-  if (rebound && !reached) o.outcome = "gehalten";
+  const vanished = post.length >= 2 && lastP.y < 70 && !rebound && !deflect && !nextSeen && fin(o.xCross) && Math.abs(o.xCross) <= half - 5;
+  o.deflect = deflect;
+  if ((rebound || deflect) && !reached) o.outcome = "gehalten";
   else if (fin(o.xCross) && Math.abs(o.xCross) > half + 5) o.outcome = "daneben";
   else if (reached || vanished) o.outcome = "tor";
   else if (post.length && nextSeen && nextSeen.t - fr.t < 0.7) o.outcome = "gehalten";
@@ -1849,7 +1874,15 @@ function analyzeShot(TR, g, sh) {
   o.qLat = (o.latDur * fps >= 4 || o.latDist === 0) ? "g" : "w";
   o.qPos = o.qAngle;
   // unsicher: kaum Daten oder unplausible Werte – wird in der Auswertung ausgeklammert (pro Schuss umstellbar)
-  o.unsureWhy = o.nPost === 0 && o.outcome === "unklar" ? "kein Bild nach dem Lösen" : Math.abs(o.latDist) > 260 ? "Seitweg unplausibel groß" : o.latPeak > 4.5 ? "Seitbewegung unplausibel schnell" : fin(o.speed) && o.speed > 130 ? "Tempo unplausibel hoch" : "";
+  o.unsureWhy = o.nPost === 0 && o.outcome === "unklar" ? "kein Bild nach dem Lösen"
+    : fin(o.latRel) && o.latRel > 3 ? "Seitbewegung unplausibel schnell"
+    : Math.abs(o.latDist) > 260 ? "Seitweg unplausibel groß"
+    : o.latPeak > 4.5 ? "Seitbewegung unplausibel schnell"
+    : fin(o.speed) && o.speed > 130 ? "Tempo unplausibel hoch"
+    : fin(o.angle) && Math.abs(o.angle) > 25 ? "Austrittswinkel unplausibel steil"
+    : fin(o.xCross) && Math.abs(o.xCross) > half + 150 ? "Treffpunkt weit neben dem Tor"
+    : fin(o.speed) && o.speed < 5 && o.outcome !== "unklar" ? "Ball kaum bewegt – vermutlich kein Schuss"
+    : o.nPost <= 1 && o.outcome !== "tor" ? "Ball nur kurz zu sehen (früh geblockt?) – Werte ungenau" : "";
   return o;
 }
 
@@ -1885,12 +1918,22 @@ function scoreShot(o, g, latMed) {
   o.sc = sc; o.score = sw ? s / sw : NaN;
 }
 
+/* Einzelne Ausreißer-Bilder entfernen: der Tracker springt für ein Bild woanders hin (z. B. auf einen Figurenfuß) und gleich zurück */
+function despike(F) {
+  for (let i = 1; i < F.length - 1; i++) {
+    const a = F[i - 1], r = F[i], b = F[i + 1];
+    if (r.f === 3 || !r.f || !a.f || !b.f || a.sg !== r.sg || b.sg !== r.sg || !fin(r.gx) || !fin(a.gx) || !fin(b.gx)) continue;
+    const dab = Math.hypot(a.gx - b.gx, a.gy - b.gy), dra = Math.hypot(r.gx - a.gx, r.gy - a.gy), drb = Math.hypot(r.gx - b.gx, r.gy - b.gy);
+    if (dab < 30 && dra > 50 && drb > 50) { r.f = 0; r.spike = 1; }
+  }
+}
 function recompute() {
   if (!S) return;
   GEO = buildGeo(S.calib);
   const TR = S.track;
   // manuelle Ball-Korrekturen anwenden
   (S.edits.fix || []).forEach(fx => { const r = TR.frames[fx.i]; if (r) { r.f = 3; r.ix = fx.ix; r.iy = fx.iy; const p = GEO.img2goal(fx.ix, fx.iy); r.gx = p[0]; r.gy = p[1]; } });
+  despike(TR.frames);
   const found = detectShots(TR, GEO);
   (S.edits.manual || []).forEach(m => { if (!found.some(f => Math.abs(TR.frames[f.i].t - TR.frames[m.i].t) < 0.25)) found.push({ i: m.i, armT: TR.frames[m.i].t - 2, kind: "manuell" }); });
   found.sort((a, b) => a.i - b.i);
