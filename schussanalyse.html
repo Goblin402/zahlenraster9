@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Schussanalyse">
@@ -20,7 +20,9 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:15px;line-height:1.4;overscroll-behavior:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:15px;line-height:1.4;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+input,textarea,select{-webkit-user-select:text;user-select:text}
+img,canvas{-webkit-user-drag:none;-webkit-touch-callout:none}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 .num{font-variant-numeric:tabular-nums}
@@ -34,13 +36,16 @@ button{cursor:pointer;touch-action:manipulation}
 .ibtn svg{width:20px;height:20px;stroke:var(--tx);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(14px,env(safe-area-inset-left,0px))}
 .wrap{max-width:720px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card{background:linear-gradient(180deg,#1a241f,#161d1a);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 10px 28px rgba(0,0,0,.22)}
+.card.big{padding:14px 12px 14px}
 .card h3{margin:0 0 8px;font-size:15px;font-weight:650}
 .muted{color:var(--tx2)}
 .small{font-size:13px}
 .tiny{font-size:11.5px;color:var(--tx3)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border-radius:13px;border:1px solid var(--line2);background:var(--card2);font-weight:600}
-.btn.pri{background:var(--ac);border-color:var(--ac);color:#10200a}
+.btn.pri{background:linear-gradient(180deg,#a8ec7a,#8fd85f);border-color:#9be36b;color:#10200a;box-shadow:0 6px 18px rgba(155,227,107,.18)}
+.btn:active{transform:scale(.98)}
+.btn,.ibtn,.tabs button,.seg button,.it{transition:transform .12s,background .2s,border-color .2s}
 .btn.ghost{background:transparent}
 .btn.wide{width:100%}
 .btn:disabled{opacity:.4}
@@ -48,10 +53,14 @@ button{cursor:pointer;touch-action:manipulation}
 .row{display:flex;gap:8px;align-items:center}
 .row.wrapr{flex-wrap:wrap}
 .grow{flex:1}
-.hero{padding:18px 16px;border-radius:20px;background:linear-gradient(160deg,#1b2a20,#121a16);border:1px solid var(--line);margin-bottom:14px}
-.hero h2{margin:0 0 6px;font-size:22px}
+.hero{padding:20px 16px 16px;border-radius:24px;background:radial-gradient(120% 90% at 0% 0%,rgba(155,227,107,.18),transparent 55%),linear-gradient(160deg,#1c2b21,#111915);border:1px solid rgba(155,227,107,.18);margin-bottom:14px;box-shadow:0 14px 36px rgba(0,0,0,.3)}
+.hero h2{margin:0 0 6px;font-size:24px;letter-spacing:-.2px}
 .hero p{margin:0 0 14px;color:var(--tx2);font-size:14px}
-.list .it{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--card);border:1px solid var(--line);margin-bottom:8px;width:100%;text-align:left}
+.flow{display:flex;gap:6px;margin:0 0 14px}
+.flow div{flex:1;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center;font-size:11.5px;color:var(--tx2)}
+.flow b{display:block;font-size:15px;color:var(--ac);margin-bottom:1px}
+.list .it{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:linear-gradient(180deg,#1a231e,#171e1a);border:1px solid var(--line);margin-bottom:8px;width:100%;text-align:left}
+.list .it:active{transform:scale(.99)}
 .it .sc{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-weight:750;font-size:18px;background:var(--card2);flex:none}
 .it .tx{flex:1;min-width:0}
 .it .tx b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -91,11 +100,11 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 .bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
 /* Ergebnis */
 .tabs{display:flex;gap:6px;padding:0 max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px));flex:none}
-.tabs button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:11px;padding:9px;font-weight:650;font-size:13.5px;color:var(--tx2)}
+.tabs button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:9px;font-weight:650;font-size:13.5px;color:var(--tx2)}
 .tabs button.on{background:var(--acbg);color:var(--ac);border-color:rgba(155,227,107,.35)}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 10px 9px}
-.kpi b{display:block;font-size:22px;font-weight:750;line-height:1.15}
+.kpi{background:linear-gradient(180deg,#1c2721,#161d1a);border:1px solid var(--line);border-radius:16px;padding:12px 11px 10px}
+.kpi b{display:block;font-size:26px;font-weight:780;line-height:1.1;letter-spacing:-.3px}
 .kpi span{font-size:11.5px;color:var(--tx2)}
 .mtab{width:100%;border-collapse:collapse;font-size:13.5px}
 .mtab td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -125,6 +134,10 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 .toast.on{opacity:1}
 #vbox{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;overflow:hidden}
 .empty{padding:22px 10px;text-align:center;color:var(--tx3);font-size:13.5px}
+.note{border-radius:14px;padding:11px 13px;margin-bottom:12px;font-size:13px;color:var(--tx2);background:var(--card);border:1px solid var(--line)}
+.note.w{background:rgba(243,183,79,.07);border-color:rgba(243,183,79,.3)}.note.w b{color:var(--warn)}
+.note.g{background:rgba(155,227,107,.08);border-color:rgba(155,227,107,.32)}.note.g b{color:var(--ac)}
+.seg.mini{flex:1;padding:2px}.seg.mini button{padding:6px 4px;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -138,9 +151,11 @@ input[type=range]{width:100%;accent-color:var(--ac)}
   </div>
   <div class="body"><div class="wrap">
     <div class="hero">
-      <h2>Schüsse aus Video auswerten</h2>
-      <p>Video laden, einmal kalibrieren, und die App misst jeden Schuss von der Dreierreihe: Ballführung, Austrittswinkel, Treffpunkt und Tempo.</p>
-      <button class="btn pri wide" id="btnLoad"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Video laden</button>
+      <h2>Schüsse auswerten</h2>
+      <p>Lateralgeschwindigkeit, Austrittswinkel, Treffpunkt und Tempo – für jeden Schuss von der Dreierreihe, und alle zusammen in einem Bild.</p>
+      <div class="flow"><div><b>1</b>Video wählen</div><div><b>2</b>Aufstellung</div><div><b>3</b>Auswertung</div></div>
+      <button class="btn pri wide" id="btnLoad" style="min-height:52px;font-size:16px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Video auswählen</button>
+      <div class="tiny" style="margin-top:10px;color:var(--tx2)">Zeitlupe? Im Auswahlfenster unten links <b>Optionen → Aktuell</b> wählen, dann kommen alle 240 Bilder/s an.</div>
     </div>
     <div id="reloadBox"></div>
     <div class="sec">Sessions</div>
@@ -153,7 +168,8 @@ input[type=range]{width:100%;accent-color:var(--ac)}
         <li><b>Figuren von Torwart und Zweierreihe waagerecht stellen</b>, dann verdecken sie nichts.</li>
         <li><b>Zeitlupe (240 FPS)</b> für Schusstempo und Austrittswinkel. Viel Licht, sonst wird das Bild körnig.</li>
         <li><b>Originaldatei</b> verwenden. Geteilte oder heruntergerechnete Videos verlieren Bilder.</li>
-        <li>Bei Zeitlupe in den Einstellungen die <b>Aufnahme-FPS</b> setzen, falls die App eine zu niedrige Bildrate meldet.</li>
+        <li>Beim Auswählen <b>Optionen → Aktuell</b>, sonst rechnet iOS die Zeitlupe herunter.</li>
+        <li><b>Stromsparmodus aus</b>, sonst kann iOS das Abspielen für die Suche blockieren.</li>
         <li>Ultraweitwinkel 0,5× geht. In den iOS-Kameraeinstellungen sollte <b>Objektivkorrektur</b> an sein.</li>
       </ul>
     </details>
@@ -286,8 +302,10 @@ const DEF = {
   scanSpeed: 1.5,        // Abspieltempo bei der Suche (höher = schneller, aber evtl. verpasste Schüsse)
   clipBefore: 1.5,       // echte Sekunden vor dem Schuss
   clipAfter: 0.5,        // echte Sekunden nach dem Schuss
-  anFps: 50,            // Bilder pro Sekunde bei der Analyse-Wiedergabe
+  anFps: 120,           // Bilder pro Sekunde bei der Analyse-Wiedergabe (der Schussmoment wird danach ohnehin Bild für Bild nachgemessen)
   refine: 1,             // Schussmoment Bild für Bild nachmessen (1 = an)
+  autoFlow: 1,           // nach der Suche direkt analysieren (Clips erst danach prüfen)
+  keepVid: 1,            // Video in der App speichern, damit es nach dem Schließen nicht neu gewählt werden muss
   refBefore: 0.35, refAfter: 0.3, // echte Sekunden um das Lösen, die genau nachgemessen werden
   exSpeed: 1,            // Export: 1 = Echtzeit, 0.25 / 0.125 = Zeitlupe
   exOverlay: true, exAudio: true,
@@ -325,6 +343,40 @@ const DB = {
   all() { return this.op("readonly", s => s.getAll()).catch(() => []); },
   del(id) { return this.op("readwrite", s => s.delete(id)).catch(() => null); }
 };
+/* Videos in der App behalten (eigene Datenbank, damit die Sessions-Datenbank klein bleibt) */
+const VDB = {
+  db: null,
+  open() { if (this.db) return Promise.resolve(this.db); return new Promise((res, rej) => { let r; try { r = indexedDB.open("schussanalyse-video", 1); } catch (e) { rej(e); return; } r.onupgradeneeded = () => r.result.createObjectStore("v"); r.onsuccess = () => { this.db = r.result; res(this.db); }; r.onerror = () => rej(r.error); }); },
+  async op(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction("v", mode), st = tx.objectStore("v"), q = fn(st); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); },
+  put(k, b) { return this.op("readwrite", s => s.put(b, k)); },
+  get(k) { return this.op("readonly", s => s.get(k)).catch(() => null); },
+  del(k) { return this.op("readwrite", s => s.delete(k)).catch(() => null); },
+  keys() { return this.op("readonly", s => s.getAllKeys()).catch(() => []); }
+};
+const vidKey = (name, size) => "v" + size + "_" + name;
+async function keepVideo() {
+  if (!SET.keepVid || !S || !videoInfo || !videoInfo.file) return;
+  const key = vidKey(videoInfo.name, videoInfo.size);
+  if (S.vidKey === key) return;
+  try {
+    const have = (await VDB.keys()).includes(key);
+    if (!have) {
+      if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); if (e.quota && e.quota - (e.usage || 0) < videoInfo.size * 1.15) { toast("Zu wenig Speicher – das Video wird nicht in der App behalten.", 3500); return; } }
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      await VDB.put(key, videoInfo.file);
+    }
+    S.vidKey = key; saveS();
+  } catch (e) { toast("Video konnte nicht in der App gespeichert werden.", 3000); }
+}
+async function restoreVideo(s) { // gespeichertes Video einer Session laden
+  if (!s.vidKey) return false;
+  const b = await VDB.get(s.vidKey); if (!b) return false;
+  const f = b instanceof File ? b : new File([b], s.videoName || "video.mov", { type: b.type || "video/quicktime" });
+  try { await loadVideo(f); } catch (e) { return false; }
+  let ff = null; try { ff = await fileFps(f); } catch (e) {}
+  videoInfo.fps = ff ? ff.fps : (s.vfps || 30); videoInfo.fpsSrc = ff ? "Datei" : "gespeichert";
+  return true;
+}
 const SETUPS = {
   list() { try { return JSON.parse(localStorage.getItem("sa-setups") || "[]"); } catch (e) { return []; } },
   save(a) { try { localStorage.setItem("sa-setups", JSON.stringify(a)); } catch (e) {} }
@@ -377,7 +429,7 @@ function loadVideo(f) {
   return new Promise((res, rej) => {
     if (videoInfo && videoInfo.url) URL.revokeObjectURL(videoInfo.url);
     const url = URL.createObjectURL(f);
-    videoInfo = { name: f.name, size: f.size, url };
+    videoInfo = { name: f.name, size: f.size, url, file: f };
     V.onloadedmetadata = () => { videoInfo.w = V.videoWidth; videoInfo.h = V.videoHeight; videoInfo.dur = V.duration; };
     V.onloadeddata = () => res();
     V.onerror = () => rej(V.error);
@@ -492,6 +544,33 @@ async function grabFrame(t) {
   frameCanvas.width = V.videoWidth; frameCanvas.height = V.videoHeight;
   frameCanvas.getContext("2d").drawImage(V, 0, 0);
   calLayout(); calDraw();
+  if (CAL.step === 0) suggestSetup();
+}
+/* Kleiner Fingerabdruck des Standbilds: erkennt eine gespeicherte Aufstellung wieder (gleiche Kameraposition) */
+function frameSig() {
+  if (!frameCanvas.width) return null;
+  const w = 18, h = Math.max(8, Math.round(18 * frameCanvas.height / frameCanvas.width)), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const c = cv.getContext("2d"); c.drawImage(frameCanvas, 0, 0, w, h); const d = c.getImageData(0, 0, w, h).data, a = [];
+  for (let i = 0; i < d.length; i += 4) a.push((d[i] + 2 * d[i + 1] + d[i + 2]) / 4);
+  return { w, h, a: a.map(v => Math.round(v)) };
+}
+function sigMatch(x, y) { if (!x || !y || x.w !== y.w || x.h !== y.h) return -1; return pearson(x.a, y.a); }
+function suggestSetup() {
+  const box = $("calSug"); if (!box || CAL.sugDone) return;
+  const sig = frameSig(), L = SETUPS.list(); let best = null, bs = 0.9;
+  L.forEach(su => { const m = sigMatch(sig, su.sig); if (m > bs) { bs = m; best = su; } });
+  if (!best) { box.innerHTML = ""; return; }
+  CAL.sugDone = true;
+  box.innerHTML = `<div class="note g" style="margin:8px 0 0"><div class="row" style="gap:8px"><span class="grow"><b>Gleiche Kamera wie „${esc(best.name)}“</b><br><span class="tiny">Aufstellung übernehmen und nur kurz prüfen.</span></span><button class="btn sm pri" id="calSugOk">Übernehmen</button></div></div>`;
+  $("calSugOk").onclick = () => applySetup(best);
+}
+/* Aufstellung automatisch merken, damit sie beim nächsten Video mit einem Tipper wieder da ist */
+function autoSaveSetup() {
+  const cal = calibFromCAL(), L = SETUPS.list(), sig = frameSig();
+  const same = L.find(su => su.calib && JSON.stringify(su.calib.rect) === JSON.stringify(cal.rect) && JSON.stringify(su.calib.goal) === JSON.stringify(cal.goal) && JSON.stringify(su.calib.ball) === JSON.stringify(cal.ball) && JSON.stringify(su.calib.block || []) === JSON.stringify(cal.block || []));
+  if (same) { if (!same.sig) { same.sig = sig; SETUPS.save(L); } return; }
+  const d = new Date(), name = CAL.name || ("Aufstellung " + d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
+  const L2 = L.filter(su => su.name !== name); L2.unshift({ name, calib: cal, date: Date.now(), sig }); SETUPS.save(L2.slice(0, 12)); CAL.name = name;
 }
 function calLayout() {
   const st = $("calStage"), W = st.clientWidth, Hh = st.clientHeight, dpr = window.devicePixelRatio || 1;
@@ -558,7 +637,7 @@ function calRender() {
     const setups = SETUPS.list();
     ex.innerHTML = `<input type="range" id="calScrub" min="0" max="1000" value="${Math.round(CAL.frameT / (videoInfo.dur || 1) * 1000)}">
       <div class="row tiny num" style="justify-content:space-between"><span id="calT">${tfmt(CAL.frameT)}</span><span>${tfmt(videoInfo.dur || 0)}</span></div>` +
-      (setups.length ? `<div style="height:8px"></div><div class="fld">Gespeicherte Aufstellung verwenden<select id="calSetup"><option value="">– neu kalibrieren –</option>${setups.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("")}</select></div>` : "");
+      `<div id="calSug"></div>` + (setups.length ? `<div style="height:8px"></div><div class="fld">Gespeicherte Aufstellung verwenden<select id="calSetup"><option value="">– neu kalibrieren –</option>${setups.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("")}</select></div>` : "");
     const fps = videoInfo.fps || 0, hi = fps >= 100;
     ex.insertAdjacentHTML("afterbegin", `<div class="row wrapr" style="gap:6px;margin-bottom:8px"><span class="chip ${hi ? "g" : "w"} num">${fps ? f0(fps) + " Bilder/s" : "Bildrate unbekannt"}${videoInfo.fpsSrc === "Datei" ? " (aus Datei)" : videoInfo.fpsSrc === "gemessen" ? " (geschätzt)" : ""}${hi ? " · Zeitlupe-Original ✓" : ""}</span></div>` +
       (hi ? "" : `<div class="tiny" style="margin-bottom:6px">Für Zeitlupen das Original nehmen: beim Auswählen des Videos unten links auf „Optionen“ → „Aktuell“. Dann kommen 120 oder 240 Bilder/s an. Kommt eine verlangsamt gespeicherte Zeitlupe an (das Video läuft langsam), bei 240 FPS ×8 wählen, bei 120 FPS ×4. Normales Video: „Normal“.</div>
@@ -601,7 +680,7 @@ function calRender() {
       <button class="btn sm" id="calSave">Speichern</button></div>`;
     $("calSave").onclick = () => {
       const name = ($("calName").value || "").trim() || ("Aufstellung " + new Date().toLocaleDateString("de-DE"));
-      const L = SETUPS.list().filter(s => s.name !== name); L.unshift({ name, calib: calibFromCAL(), date: Date.now() }); SETUPS.save(L.slice(0, 12));
+      const L = SETUPS.list().filter(s => s.name !== name); L.unshift({ name, calib: calibFromCAL(), date: Date.now(), sig: frameSig() }); SETUPS.save(L.slice(0, 12));
       CAL.name = name; toast("Aufstellung gespeichert");
     };
   }
@@ -708,14 +787,14 @@ $("calNext").onclick = () => {
   if (st === "rect" && (CAL.pts.rect.length < 4 || !(CAL.rectW > 0) || !(CAL.rectL > 0))) { toast("Bitte 4 Ecken antippen und Maße angeben."); return; }
   if (st === "goal" && CAL.pts.goal.length < 2) { toast("Bitte beide Torpfosten antippen."); return; }
   if (st === "ball" && !CAL.pts.ball) { toast("Bitte den Ball antippen."); return; }
-  if (st === "check") { const c = calibFromCAL(); if (!buildGeo(c)) { toast("Kalibrierung ungültig."); return; } startScan(c); return; }
+  if (st === "check") { const c = calibFromCAL(); if (!buildGeo(c)) { toast("Kalibrierung ungültig."); return; } try { autoSaveSetup(); } catch (e) {} startScan(c); return; }
   CAL.step++; calRender();
 };
 
-/* Draufsicht zur Kontrolle */
+/* Draufsicht zur Kontrolle – aus Sicht des Schützen: Tor oben, Dreierreihe unten, rechts = rechts */
 function drawCheck(c) {
-  const g = buildGeo(calibFromCAL()); if (!g) return;
-  const xr = [-360, 360], yr = [-70, g.rodY + 260];
+  const cal = calibFromCAL(), g = buildGeo(cal); if (!g) return;
+  const xw = Math.max(g.goalW / 2 + 90, 240), xr = [-xw, xw], yr = [-45, g.rodY + 150];
   const W = calFit.w, Hh = calFit.h, sc = Math.min(W / (xr[1] - xr[0]), Hh / (yr[1] - yr[0])) * 0.94;
   const ow = Math.round((xr[1] - xr[0]) * sc), oh = Math.round((yr[1] - yr[0]) * sc), ox = (W - ow) / 2, oy = (Hh - oh) / 2;
   // Bild in Draufsicht umrechnen (Rückprojektion pro Pixel, grob)
@@ -723,25 +802,32 @@ function drawCheck(c) {
   const src = frameCanvas.getContext("2d").getImageData(0, 0, frameCanvas.width, frameCanvas.height).data, FW = frameCanvas.width, FH = frameCanvas.height;
   const tmp = document.createElement("canvas"); tmp.width = cw; tmp.height = ch; const tc = tmp.getContext("2d"), img = tc.createImageData(cw, ch);
   for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-    const gx = xr[0] + (i * step) / sc, gy = yr[1] - (j * step) / sc; // Tor unten
+    const gx = xr[0] + (i * step) / sc, gy = yr[0] + (j * step) / sc; // Tor oben
     const q = g.goal2img(gx, gy); const k = (j * cw + i) * 4;
-    if (q[0] >= 0 && q[1] >= 0 && q[0] < FW && q[1] < FH) { const s = ((q[1] | 0) * FW + (q[0] | 0)) * 4; img.data[k] = src[s]; img.data[k + 1] = src[s + 1]; img.data[k + 2] = src[s + 2]; img.data[k + 3] = 255; }
+    if (q[0] >= 0 && q[1] >= 0 && q[0] < FW && q[1] < FH) { const s2 = ((q[1] | 0) * FW + (q[0] | 0)) * 4; img.data[k] = src[s2]; img.data[k + 1] = src[s2 + 1]; img.data[k + 2] = src[s2 + 2]; img.data[k + 3] = 255; }
     else { img.data[k + 3] = 255; img.data[k] = 8; img.data[k + 1] = 10; img.data[k + 2] = 9; }
   }
   tc.putImageData(img, 0, 0);
   c.fillStyle = "#060807"; c.fillRect(0, 0, W, Hh);
-  c.imageSmoothingEnabled = true; c.drawImage(tmp, ox, oy, ow, oh);
-  const P = (gx, gy) => [ox + (gx - xr[0]) * sc, oy + (yr[1] - gy) * sc];
+  c.imageSmoothingEnabled = true; c.globalAlpha = .75; c.drawImage(tmp, ox, oy, ow, oh); c.globalAlpha = 1;
+  const P = (gx, gy) => [ox + (gx - xr[0]) * sc, oy + (gy - yr[0]) * sc];
+  // Zone, in der der Ball vor dem Schuss erwartet wird
+  let a = P(-xw, g.rodY - SET.rodZone), b = P(xw, g.rodY + SET.rodZone);
+  c.fillStyle = "rgba(243,183,79,.16)"; c.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+  c.strokeStyle = "rgba(243,183,79,.7)"; c.setLineDash([6, 5]); c.lineWidth = 1.2; c.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); c.setLineDash([]);
   // Tor
-  c.strokeStyle = "#6cc4ff"; c.lineWidth = 3; let a = P(-g.goalW / 2, 0), b = P(g.goalW / 2, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
-  // Stangenzone
-  c.strokeStyle = "rgba(243,183,79,.8)"; c.setLineDash([6, 5]); c.lineWidth = 1.5;
-  [g.rodY - SET.rodZone, g.rodY + SET.rodZone].forEach(y => { a = P(-340, y); b = P(340, y); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); });
-  c.setLineDash([]);
-  // Analysebereich
-  c.strokeStyle = "rgba(155,227,107,.6)"; c.lineWidth = 1.5; a = P(-g.roiX, g.roiY0); b = P(g.roiX, g.roiY1); c.strokeRect(a[0], b[1], b[0] - a[0], a[1] - b[1]);
-  c.fillStyle = "#eef3ef"; c.font = "600 11px -apple-system,system-ui";
-  c.fillText("Tor", P(g.goalW / 2, 0)[0] + 6, P(0, 0)[1] + 4); c.fillText("Dreierreihe (Ball)", P(-330, g.rodY)[0], P(0, g.rodY + SET.rodZone)[1] - 5);
+  c.strokeStyle = "#6cc4ff"; c.lineWidth = 4; c.lineCap = "round"; a = P(-g.goalW / 2, 0); b = P(g.goalW / 2, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.lineCap = "butt";
+  // Ball (Ruheposition) maßstabsgetreu
+  const bx = g.img2goal(cal.ball[0] * g.vw, cal.ball[1] * g.vh), bp = P(bx[0], bx[1]);
+  c.fillStyle = "rgba(255,255,255,.92)"; c.strokeStyle = "#f3b74f"; c.lineWidth = 2; c.beginPath(); c.arc(bp[0], bp[1], Math.max(4, SET.ballMM / 2 * sc), 0, 7); c.fill(); c.stroke();
+  // Störpunkte
+  (cal.block || []).forEach(q => { const gq = g.img2goal(q[0] * g.vw, q[1] * g.vh); if (!fin(gq[0])) return; const p = P(gq[0], gq[1]); c.strokeStyle = "#ff6b6b"; c.lineWidth = 2; c.beginPath(); c.moveTo(p[0] - 5, p[1] - 5); c.lineTo(p[0] + 5, p[1] + 5); c.moveTo(p[0] + 5, p[1] - 5); c.lineTo(p[0] - 5, p[1] + 5); c.stroke(); });
+  // Beschriftung
+  c.font = "600 11.5px -apple-system,system-ui"; c.textAlign = "center";
+  const lab = (t, x, y, col) => { const tw = c.measureText(t).width + 12; c.fillStyle = "rgba(0,0,0,.62)"; roundRect(c, x - tw / 2, y - 12, tw, 18, 6); c.fill(); c.fillStyle = col; c.fillText(t, x, y + 1); };
+  lab("Tor", P(0, 0)[0], P(0, 0)[1] - 12, "#6cc4ff");
+  lab("Ball wartet hier (Zone ±" + SET.rodZone + " mm)", P(0, 0)[0], P(0, g.rodY + SET.rodZone)[1] + 18, "#f3b74f");
+  c.textAlign = "left"; c.fillStyle = "rgba(238,243,239,.55)"; c.font = "11px -apple-system,system-ui"; c.fillText("Sicht des Schützen", ox + 6, oy + oh - 8);
 }
 
 /* =========================================================================
@@ -1066,20 +1152,55 @@ function clipSegments() { // überlappende Clips zusammenfassen
 }
 
 /* Wiedergabe-Durchlauf über Videoabschnitte: liefert jedes erreichbare Einzelbild an onFrame */
+/* iOS spielt Videos oft nur direkt nach einem Tipper ab (besonders im Stromsparmodus).
+   unlockVideo() wird beim Tippen aufgerufen; blockiert iOS später trotzdem, fragt askResume() mit einem Knopf nach. */
+let PASS_ACTIVE = false;
+/* Bildschirm während langer Auswertungen anlassen (sonst sperrt das iPhone und alles stoppt) */
+const WAKE = { lock: null, want: false,
+  async on() { this.want = true; try { if (navigator.wakeLock && !this.lock) { this.lock = await navigator.wakeLock.request("screen"); this.lock.addEventListener("release", () => { this.lock = null; }); } } catch (e) {} },
+  off() { this.want = false; try { if (this.lock) this.lock.release(); } catch (e) {} this.lock = null; } };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && WAKE.want) WAKE.on(); });
+const eta = (t0, x) => { if (!(x > 0.03)) return ""; const s = (performance.now() - t0) / 1000 * (1 - x) / x; return s < 60 ? " · noch ca. " + Math.max(5, Math.round(s / 5) * 5) + " s" : " · noch ca. " + Math.round(s / 60) + " min"; };
+function unlockVideo() {
+  try { const m = V.muted; V.muted = true; const p = V.play(); if (p && p.then) p.then(() => { if (!PASS_ACTIVE) V.pause(); V.muted = m; }).catch(() => { V.muted = m; }); } catch (e) {}
+}
+function askResume(what) {
+  return new Promise(res => {
+    const box = $("anDone");
+    box.innerHTML = `<div class="tiny" style="color:var(--warn);margin:12px 0 10px">Das iPhone hat das Abspielen angehalten, oft wegen des Stromsparmodus. Tippe auf „Weiter“, um ${what} fortzusetzen.</div><button class="btn pri wide" id="anResume">Weiter</button>`;
+    const iv = setInterval(() => { if (RUN && RUN.cancel) { clearInterval(iv); box.innerHTML = ""; res(false); } }, 200);
+    $("anResume").onclick = () => {
+      V.play().then(() => { clearInterval(iv); box.innerHTML = ""; res(true); })
+        .catch(() => toast("Immer noch blockiert. Stromsparmodus ausschalten und nochmal tippen.", 3500));
+    };
+  });
+}
+async function startPlay(what) {
+  for (let k = 0; k < 6; k++) {
+    try { await V.play(); return true; }
+    catch (e) {
+      if (RUN && RUN.cancel) return false;
+      if (e && e.name === "AbortError") { await new Promise(r => setTimeout(r, 150)); continue; } // z. B. noch laufender Sprung
+      return await askResume(what);
+    }
+  }
+  return await askResume(what);
+}
 function playPass(segs, opt, onFrame, onProg) {
   return new Promise(async res => {
     if (!("requestVideoFrameCallback" in V)) { toast("Dieser Browser kann keine Einzelbilder liefern."); res(false); return; }
     const total = segs.reduce((s, g) => s + (g.b - g.a), 0) || 1;
     let doneDur = 0, rate = opt.rate, frames = 0, missed = 0, lastPF = -1, missedAt = 0;
-    V.muted = true;
+    V.muted = true; PASS_ACTIVE = true;
+    const done = v => { PASS_ACTIVE = false; res(v); };
     for (let si = 0; si < segs.length; si++) {
-      if (RUN.cancel) { res(false); return; }
+      if (RUN.cancel) { done(false); return; }
       const sg = segs[si];
       await seekTo(sg.a);
       lastPF = -1;
       const ok = await new Promise(r2 => {
         let fin2 = false, last = -1;
-        const end = v => { if (fin2) return; fin2 = true; V.pause(); r2(v); };
+        const end = v => { if (fin2) return; fin2 = true; V.onpause = null; V.pause(); r2(v); };
         const cb = (now, md) => {
           if (fin2) return;
           if (RUN.cancel) { end(false); return; }
@@ -1101,13 +1222,17 @@ function playPass(segs, opt, onFrame, onProg) {
         V.onended = () => setTimeout(() => end(true), 60);
         V.requestVideoFrameCallback(cb);
         try { V.playbackRate = rate; } catch (e) {}
-        V.play().catch(() => { toast("Wiedergabe blockiert – bitte erneut tippen."); end(false); });
+        startPlay(opt.what || "die Auswertung").then(okp => {
+          if (!okp) { end(false); return; }
+          // hält iOS das Video zwischendurch an (Anruf, Sperrbildschirm, Stromsparmodus), nachfragen statt hängen
+          V.onpause = () => { if (fin2 || V.ended || RUN.cancel) return; askResume(opt.what || "die Auswertung").then(o => { if (!o) end(false); }); };
+        });
       });
-      if (!ok) { res(false); return; }
+      if (!ok) { done(false); return; }
       doneDur += sg.b - sg.a;
     }
     onProg(1, frames, missed);
-    res({ frames, missed });
+    done({ frames, missed });
   });
 }
 
@@ -1135,6 +1260,7 @@ function trackFrame(P, BG, T, t, sg) {
 
 /* ---------------- 1) Schuss-Suche über das ganze Video ---------------- */
 async function startScan(cal) {
+  unlockVideo(); // noch im Tipper: iOS gibt das Abspielen frei
   GEO = buildGeo(cal);
   if (!GEO) { toast("Kalibrierung ungültig."); return; }
   RUN = { cancel: false };
@@ -1148,12 +1274,13 @@ async function startScan(cal) {
   // Schnell abspielen: wir brauchen nur grob jedes 2.–8. Bild
   const rate = clamp(vfps >= 100 ? SET.scanSpeed : SET.scanSpeed * 2.5, 0.25, 8);
   const T = makeTracker(), frames = []; const t0 = performance.now();
-  info.textContent = "Video durchsuchen …";
-  const ok = await playPass([{ a: 0, b: dur }], { rate, adapt: false }, (t, sg) => {
+  info.textContent = "Video durchsuchen …"; WAKE.on();
+  const ok = await playPass([{ a: 0, b: dur }], { rate, adapt: false, what: "die Suche" }, (t, sg) => {
     const [rec, b] = trackFrame(P, BG, T, t, sg); frames.push(rec);
     if (frames.length % 5 === 0) drawRunPreview(P, b);
-  }, (x, n) => { bar.style.width = (10 + x * 85) + "%"; info.textContent = `${tfmt(x * dur)} / ${tfmt(dur)} durchsucht · ${f0((performance.now() - t0) / 1000)} s`; });
-  if (!ok || RUN.cancel) { show("sCal"); toast("Suche abgebrochen"); return; }
+  }, (x, n) => { bar.style.width = (10 + x * 85) + "%"; info.textContent = `${tfmt(x * dur)} / ${tfmt(dur)} durchsucht${eta(t0, x)}`; });
+  WAKE.off();
+  if (!ok || RUN.cancel) { show("sCal"); toast(RUN.cancel ? "Suche abgebrochen" : "Suche gestoppt: Das Video ließ sich nicht abspielen. Stromsparmodus aus und nochmal versuchen.", 4000); return; }
   const real = frames.length > 1 ? (frames[frames.length - 1].t - frames[0].t) : 1;
   const TR = { fps: frames.length / Math.max(0.1, real), frames };
   const found = detectShots(TR, GEO, true);
@@ -1166,9 +1293,18 @@ async function startScan(cal) {
   };
   info.textContent = "Vorschaubilder …";
   await makeThumbs();
+  try { S.still = stillShot(cal); } catch (e) {}
   bar.style.width = "100%";
   await DB.put(serial(S));
+  if (!S.clips.length) { openClips(); toast("Keine Schüsse gefunden. Markiere sie mit „Schuss ergänzen“.", 4000); return; }
+  if (SET.autoFlow) { toast(S.clips.length + (S.clips.length === 1 ? " Schuss" : " Schüsse") + " gefunden – Analyse startet", 2500); startClipAnalysis(); return; }
   openClips();
+}
+/* Standbild (verkleinert) für Gesamtbild und Wiedererkennung der Aufstellung */
+function stillShot(cal) {
+  const w = 540, h = Math.round(w * frameCanvas.height / frameCanvas.width); if (!frameCanvas.width) return null;
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(frameCanvas, 0, 0, w, h);
+  return cv.toDataURL("image/jpeg", 0.72);
 }
 async function makeThumbs() {
   const cv = document.createElement("canvas"), w = 160, h = Math.round(160 * V.videoHeight / V.videoWidth); cv.width = w; cv.height = h;
@@ -1307,6 +1443,7 @@ function stopClip() { CL.playing = false; CL.token++; try { V.pause(); } catch (
 
 /* ---------------- 3) Genaue Analyse nur in den Clips ---------------- */
 async function startClipAnalysis() {
+  unlockVideo();
   GEO = buildGeo(S.calib); if (!GEO) { toast("Kalibrierung ungültig."); return; }
   const segs = clipSegments(); if (!segs.length) { toast("Keine Clips ausgewählt."); return; }
   RUN = { cancel: false };
@@ -1323,23 +1460,28 @@ async function startClipAnalysis() {
   window._dbg = { P, BG };
   const vfps = S.vfps || videoInfo.fps || 30, frames = []; let T = makeTracker(), lastSg = -1;
   const t0 = performance.now();
-  const ok = await playPass(segs, { rate: clamp(SET.anFps / vfps, 0.0625, 1), adapt: true }, (t, sg) => {
+  WAKE.on();
+  const ok = await playPass(segs, { rate: clamp(SET.anFps / vfps, 0.0625, 1), adapt: true, what: "die Analyse" }, (t, sg) => {
     if (sg !== lastSg) { T = makeTracker(); lastSg = sg; }
     const [rec, b] = trackFrame(P, BG, T, t, sg); frames.push(rec);
     if (frames.length % 4 === 0) drawRunPreview(P, b);
-  }, (x, n, miss) => { bar.style.width = (10 + x * 88) + "%"; info.textContent = `${f0(x * 100)} % · ${n} Bilder${miss ? " · " + miss + " übersprungen" : ""} · ${f0((performance.now() - t0) / 1000)} s`; });
-  if (!ok || RUN.cancel) { toast("Analyse abgebrochen"); openClips(); return; }
+  }, (x, n, miss) => { bar.style.width = (10 + x * 40) + "%"; info.textContent = `Abspielen ${f0(x * 100)} % · ${n} Bilder${eta(t0, x)}`; });
+  if (!ok || RUN.cancel) { WAKE.off(); toast(RUN.cancel ? "Analyse abgebrochen" : "Analyse gestoppt: Das Video ließ sich nicht abspielen. Stromsparmodus aus und nochmal versuchen.", 4000); openClips(); return; }
   const expect = segs.reduce((x, g) => x + (g.b - g.a), 0) * vfps;
   S.track = { fps: vfps * fac(), frames, cover: expect > 0 ? frames.length / expect : 1 };
   S.edits = { del: {}, outcome: {}, target: {}, manual: [] };
   recompute();
   if (!SET.refine && S.track.cover < 0.5) toast(`Nur ${f0(S.track.cover * 100)} % der Bilder ausgewertet. Für genaue Werte „Genaue Nachmessung“ einschalten.`, 4500);
+  await DB.put(serial(S)); // Zwischenstand sichern
   if (SET.refine && (S.shots.length || (S.clips || []).some(c => !c.del))) {
     $("runTitle").textContent = "Schüsse genau nachmessen";
-    const r = await refineShots(P, BG, x => { bar.style.width = (x * 100) + "%"; }, (k, n) => { info.textContent = `Schuss ${k} von ${n} · Bild für Bild`; });
-    if (!r || RUN.cancel) { toast("Analyse abgebrochen"); openClips(); return; }
+    const t1 = performance.now();
+    const r = await refineShots(P, BG, x => { bar.style.width = (50 + x * 50) + "%"; RUN.rx = x; }, (k, n) => { info.textContent = `Schuss ${k} von ${n} · Bild für Bild${eta(t1, RUN.rx || 0)}`; });
+    if (!r || RUN.cancel) { WAKE.off(); toast("Analyse abgebrochen"); openClips(); return; }
   }
+  WAKE.off();
   await DB.put(serial(S));
+  keepVideo();
   openResults();
 }
 
@@ -1365,17 +1507,24 @@ async function refineShots(P, BG, onProg, onInfo) {
   const wins = [];
   for (const w of raw) { const l = wins[wins.length - 1]; if (l && w.a <= l.b) l.b = Math.max(l.b, w.b); else wins.push({ ...w }); }
   if (!wins.length) return true;
-  const total = wins.reduce((s, w) => s + Math.max(1, Math.round((w.b - w.a) / fd)), 0); let done = 0;
+  // Bildschritt: bei hoher Bildrate vor dem Lösen jedes 2. Bild (für die Seitbewegung genug), rund ums Lösen jedes Bild
+  const fine = w => { const arr = []; for (const o of S.shots) { const r = fr[o.i]; if (r && r.vt >= w.a && r.vt <= w.b) arr.push(r.vt); } return arr; };
+  const plan = wins.map(w => {
+    const n0 = Math.max(0, Math.ceil(w.a / fd - 0.5)), n1 = Math.floor(w.b / fd - 0.5), rel = fine(w), list = [];
+    const dense = t => vfps < 100 || !rel.length || rel.some(v => t >= v - 0.06 * f && t <= v + 0.2 * f);
+    for (let n = n0; n <= n1; n++) { const t = (n + 0.5) * fd; if (dense(t) || n % 2 === 0) list.push(t); }
+    return list;
+  });
+  const total = plan.reduce((s, l) => s + l.length, 0) || 1; let done = 0;
   let out = fr;
   for (let k = 0; k < wins.length; k++) {
     const w = wins[k]; onInfo(k + 1, wins.length);
-    const n0 = Math.max(0, Math.ceil(w.a / fd - 0.5)), n1 = Math.floor(w.b / fd - 0.5);
     const T = makeTracker(), recs = [];
-    for (let n = n0; n <= n1; n++) {
+    for (const t of plan[k]) {
       if (RUN.cancel) return false;
-      const t = (n + 0.5) * fd; await seekTo(t);
+      await seekTo(t);
       const [rec, b] = trackFrame(P, BG, T, t, w.sg); recs.push(rec);
-      if (++done % 4 === 0) { onProg(done / total); drawRunPreview(P, b); }
+      if (++done % 4 === 0) { onProg(done / total); onInfo(k + 1, wins.length); drawRunPreview(P, b); }
     }
     if (recs.length < 4) continue;
     const ra = recs[0].vt - fd / 2, rb = recs[recs.length - 1].vt + fd / 2;
@@ -1422,6 +1571,7 @@ function openExport() {
 $("shExp").onclick = e => { if (e.target.id === "shExp") $("shExp").classList.remove("on"); };
 
 async function runExport(opt) {
+  unlockVideo();
   const segs = clipSegments(); if (!segs.length) return;
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast("Dieser Browser kann kein Video aufnehmen."); return; }
   RUN = { cancel: false };
@@ -1447,6 +1597,7 @@ async function runExport(opt) {
     if (opt.overlay) drawExportOverlay(ctx, cv.width, cv.height, vt, si, segs, shotsBySeg[si], clipsBySeg[si], opt);
     anCtx.drawImage(cv, 0, 0, anCv.width, anCv.height);
   };
+  WAKE.on();
   rec.start(1000);
   try { rec.pause(); } catch (e) {}
   V.muted = !withAudio;
@@ -1466,7 +1617,7 @@ async function runExport(opt) {
         V.requestVideoFrameCallback(cb);
       };
       V.requestVideoFrameCallback(cb);
-      V.play().catch(() => r());
+      startPlay("den Export").then(okp => { if (!okp) { RUN.cancel = true; r(); } });
     });
     V.pause();
     // letztes Bild kurz stehen lassen, damit der Schnitt nicht abrupt wirkt
@@ -1476,7 +1627,7 @@ async function runExport(opt) {
   }
   try { rec.resume(); } catch (e) {}
   rec.stop(); await stopped;
-  V.muted = true;
+  V.muted = true; WAKE.off();
   if (RUN.cancel) { toast("Export abgebrochen"); openClips(); return; }
   const type = (rec.mimeType || mime || "video/webm").split(";")[0], ext = type.includes("mp4") ? "mp4" : "webm";
   const blob = new Blob(chunks, { type });
@@ -1523,7 +1674,7 @@ function drawExportOverlay(c, W, H, vt, si, segs, shots, clips, opt) {
   // Werte nach dem Schuss einblenden
   if (ci >= o.i) {
     const oc = OUT[o.outcome] || OUT.unklar;
-    const rows = [["Score", fin(o.score) ? String(Math.round(o.score * 100)) : "–"], ["Ballführung", o.latRel > 0 ? f2(o.latRel) + " m/s" : "–"], ["Winkel", fin(o.angle) ? f1(Math.abs(o.angle)) + "°" : "–"], ["Tempo", fin(o.speed) ? (o.speedLB ? "≥ " : "") + f0(o.speed) + " km/h" : "–"], ["Ergebnis", oc[0]]];
+    const rows = [["Score", fin(o.score) ? String(Math.round(o.score * 100)) : "–"], ["Lateral", o.latRel > 0 ? f2(o.latRel) + " m/s" : "–"], ["Winkel", fin(o.angle) ? f1(Math.abs(o.angle)) + "°" : "–"], ["Tempo", fin(o.speed) ? (o.speedLB ? "≥ " : "") + f0(o.speed) + " km/h" : "–"], ["Ergebnis", oc[0]]];
     const bw = 230 * u, bh = (rows.length * 26 + 16) * u, x0 = W - bw - pad, y0 = pad;
     c.fillStyle = "rgba(0,0,0,.62)"; roundRect(c, x0, y0, bw, bh, 10 * u); c.fill();
     rows.forEach(([l, v], i) => {
@@ -1587,6 +1738,12 @@ function detectShots(TR, g, coarse) {
       // nur verdeckt? Ball taucht kurz darauf an derselben Stelle wieder auf
       if (!back && kind === "weg") for (let q = j; q < F.length && F[q].t - fr.t < 2 && F[q].sg === fr.sg; q++) if (F[q].f) { if (Math.hypot(F[q].gx - fr.gx, F[q].gy - fr.gy) < 30) back = true; break; }
       if (back) continue;
+      // "bahn": danach muss der Ball wirklich Richtung Tor weiterlaufen – liegt er stattdessen gleich wieder an der Dreierreihe, war es ein Fehlsprung
+      if (kind === "bahn" && !coarse) { // bei der groben Suche lieber einen Clip zu viel – die Analyse entscheidet
+        let prog = false, again = false;
+        for (let q = j; q < F.length && F[q].t - fr.t < 0.12 && F[q].sg === fr.sg; q++) { if (!F[q].f) continue; if (F[q].gy < fr.gy - 60) { prog = true; break; } if (q > j && inZone(q)) { again = true; break; } }
+        if (!prog && again) continue;
+      }
       shots.push({ i, armT, kind });
       armed = false; calmStart = -1; coolUntil = fr.t + 0.45;
     }
@@ -1678,9 +1835,12 @@ function analyzeShot(TR, g, sh) {
   const half = g.goalW / 2;
   let nextSeen = null; for (let q = i + 1; q < F.length; q++) { if (F[q].t - fr.t > 1.2) break; if (F[q].f && F[q].gy > 20 && F[q].t - fr.t > 0.05 && !post.some(p => p.t === F[q].t)) { nextSeen = F[q]; break; } }
   const reached = post.some(p => p.y < 8);
+  // Ball nahe der Torlinie aus dem Blick verschwunden, Linie zielt ins Tor, danach nicht mehr auf dem Feld: Tor
+  const lastP = post[post.length - 1];
+  const vanished = post.length >= 2 && lastP.y < 70 && !rebound && !nextSeen && fin(o.xCross) && Math.abs(o.xCross) <= half - 5;
   if (rebound && !reached) o.outcome = "gehalten";
   else if (fin(o.xCross) && Math.abs(o.xCross) > half + 5) o.outcome = "daneben";
-  else if (reached) o.outcome = "tor";
+  else if (reached || vanished) o.outcome = "tor";
   else if (post.length && nextSeen && nextSeen.t - fr.t < 0.7) o.outcome = "gehalten";
   else o.outcome = "unklar";
   // Verlässlichkeit
@@ -1688,6 +1848,8 @@ function analyzeShot(TR, g, sh) {
   o.qSpeed = post.length >= 2 ? "g" : post.length === 1 ? "w" : "b";
   o.qLat = (o.latDur * fps >= 4 || o.latDist === 0) ? "g" : "w";
   o.qPos = o.qAngle;
+  // unsicher: kaum Daten oder unplausible Werte – wird in der Auswertung ausgeklammert (pro Schuss umstellbar)
+  o.unsureWhy = o.nPost === 0 && o.outcome === "unklar" ? "kein Bild nach dem Lösen" : Math.abs(o.latDist) > 260 ? "Seitweg unplausibel groß" : o.latPeak > 4.5 ? "Seitbewegung unplausibel schnell" : fin(o.speed) && o.speed > 130 ? "Tempo unplausibel hoch" : "";
   return o;
 }
 
@@ -1734,11 +1896,12 @@ function recompute() {
   found.sort((a, b) => a.i - b.i);
   const shots = found.map(sh => analyzeShot(TR, GEO, sh));
   const key = o => Math.round(o.t * 10);
-  const lats = shots.filter(o => !S.edits.del[key(o)] && fin(o.latRel) && o.latRel > 0).map(o => o.latRel);
+  const lats = shots.filter(o => !S.edits.del[key(o)] && !o.unsureWhy && fin(o.latRel) && o.latRel > 0).map(o => o.latRel);
   const latMed = median(lats);
   shots.forEach((o, n) => {
     o.key = key(o);
     o.deleted = !!S.edits.del[o.key];
+    o.unsure = !!o.unsureWhy && !(S.edits.keep && S.edits.keep[o.key]);
     if (S.edits.outcome[o.key]) o.outcome = S.edits.outcome[o.key];
     o.autoTarget = targetOf(o, GEO);
     o.target = S.edits.target[o.key] || o.autoTarget;
@@ -1749,16 +1912,17 @@ function recompute() {
   S.summary = summarize(S);
 }
 
+const counted = o => !o.deleted && !o.unsure;
 function summarize(S) {
-  const sh = S.shots.filter(o => !o.deleted);
-  const sum = { n: sh.length };
+  const sh = S.shots.filter(counted);
+  const sum = { n: sh.length, unsure: S.shots.filter(o => !o.deleted && o.unsure).length };
   const pick = (k, f) => sh.map(o => o[k]).filter(v => fin(v) && (!f || f(v)));
   sum.score = mean(pick("score"));
   sum.goals = sh.filter(o => o.outcome === "tor").length;
   sum.known = sh.filter(o => o.outcome !== "unklar").length;
   ["pos", "ang", "lat", "spd"].forEach(k => sum["s_" + k] = mean(sh.map(o => o.sc && o.sc[k]).filter(fin)));
   sum.metrics = {};
-  ["latRel", "latDist", "drift", "angle", "xCross", "speed", "rest", "fakes"].forEach(k => {
+  ["latRel", "latPeak", "latDist", "drift", "angle", "xCross", "speed", "rest", "fakes"].forEach(k => {
     const a = k === "latDist" || k === "xCross" ? pick(k).map(Math.abs) : k === "angle" ? pick(k).map(Math.abs) : pick(k);
     sum.metrics[k] = { m: mean(a), sd: sd(a), n: a.length };
   });
@@ -1774,8 +1938,8 @@ function makeHints(sh, S) {
   const cmp = (k, abs) => { const f = o => abs ? Math.abs(o[k]) : o[k]; const a = top.map(f).filter(fin), b = low.map(f).filter(fin); return a.length >= 2 && b.length >= 2 ? [mean(a), mean(b)] : null; };
   // Ballführung schneller bei schwachen Schüssen?
   let c = cmp("latRel");
-  if (c && c[0] > 0.05 && c[1] > c[0] * 1.18) H.push(["⚡", `Bei deinen schwächeren Schüssen war die Ballführung im Schnitt ${f0((c[1] / c[0] - 1) * 100)} % schneller (${f2(c[1])} statt ${f2(c[0])} m/s). Schneller ziehen kostet dich Genauigkeit.`]);
-  else if (c && c[1] > 0.05 && c[0] > c[1] * 1.18) H.push(["⚡", `Deine besseren Schüsse kamen mit schnellerer Ballführung (${f2(c[0])} statt ${f2(c[1])} m/s). Du darfst mehr Tempo geben.`]);
+  if (c && c[0] > 0.05 && c[1] > c[0] * 1.18) H.push(["⚡", `Bei deinen schwächeren Schüssen war die Lateralgeschwindigkeit im Schnitt ${f0((c[1] / c[0] - 1) * 100)} % schneller (${f2(c[1])} statt ${f2(c[0])} m/s). Schneller ziehen kostet dich Genauigkeit.`]);
+  else if (c && c[1] > 0.05 && c[0] > c[1] * 1.18) H.push(["⚡", `Deine besseren Schüsse kamen mit höherer Lateralgeschwindigkeit (${f2(c[0])} statt ${f2(c[1])} m/s). Du darfst mehr Tempo geben.`]);
   c = cmp("drift");
   if (c && c[1] > 3 && c[1] > c[0] + 2) H.push(["↩️", `Bei schwächeren Schüssen rollt der Ball beim Führen stärker nach hinten (${f1(c[1])} mm statt ${f1(c[0])} mm). Das spricht für zu viel Druck auf der Stange.`]);
   const md = mean(sh.map(o => o.driftMax).filter(fin));
@@ -1784,7 +1948,7 @@ function makeHints(sh, S) {
   const pr = sh.filter(o => fin(o.angle) && fin(o.latRel) && o.latRel > 0);
   if (pr.length >= 6) {
     const r = pearson(pr.map(o => o.latRel), pr.map(o => Math.abs(o.angle)));
-    if (r > 0.4) H.push(["📐", `Je schneller die Ballführung, desto schräger kommt der Schuss (Zusammenhang r = ${f2(r)}). Mit einer Gegenbewegung beim Abschluss oder etwas weniger Tempo wird er gerader.`]);
+    if (r > 0.4) H.push(["📐", `Je höher die Lateralgeschwindigkeit, desto schräger kommt der Schuss (Zusammenhang r = ${f2(r)}). Mit einer Gegenbewegung beim Abschluss oder etwas weniger Tempo wird er gerader.`]);
   }
   // Weite bei Eckschüssen
   const corner = sh.filter(o => (o.target === "links" || o.target === "rechts") && fin(o.xCross));
@@ -1816,6 +1980,7 @@ function openResults() { show("sRes"); $("resTitle").textContent = S.title || "S
 async function openSaved(s) {
   S = s; GEO = buildGeo(S.calib);
   S.hasVideo = !!(videoInfo && videoInfo.size === S.videoSize);
+  if (!S.hasVideo && S.vidKey) { toast("Video wird geladen …", 1500); S.hasVideo = await restoreVideo(S); }
   if (S.hasVideo) videoInfo.factor = S.factor || 1;
   if (S.track) { recompute(); openResults(); } else openClips();
 }
@@ -1829,26 +1994,48 @@ const OUT = { tor: ["Tor", "g"], gehalten: ["Gehalten", "w"], daneben: ["Daneben
 const TGT = { links: "Ecke links", rechts: "Ecke rechts", mitte: "Mitte" };
 const Q = { g: "var(--ac)", w: "var(--warn)", b: "var(--bad)" };
 
+let RESF = { side: "all", out: "all", view: "top", sel: -1, map: null };
+function resFilter(sh) {
+  return sh.filter(o => (RESF.side === "all" || o.target === RESF.side) && (RESF.out === "all" || (RESF.out === "tor" ? o.outcome === "tor" : o.outcome === "gehalten" || o.outcome === "daneben")));
+}
+function resFactor(v) {
+  if (!(v > 0) || v === fac()) return;
+  S.factor = v; if (videoInfo) videoInfo.factor = v; try { localStorage.setItem("sa-factor", v); } catch (e) {}
+  S.track.frames.forEach(r => { if (fin(r.vt)) r.t = r.vt / v; }); S.track.fps = (S.vfps || 30) * v;
+  recompute(); renderRes(); saveS(); toast("Zeitlupenfaktor: " + (v === 1 ? "Normal" : "×" + v));
+}
 function renderRes() {
-  const B = $("resBody"), sum = S.summary, sh = S.shots.filter(o => !o.deleted);
+  const B = $("resBody"), sum = S.summary, sh = S.shots.filter(counted);
   if (resTab === "sum") {
-    const lowFps = (S.track.fps || 30) < 100;
+    const lowFps = (S.track.fps || 30) < 100, fsh = resFilter(sh);
+    const segB = (id, opts, cur) => `<div class="seg mini" id="${id}">${opts.map(([v, l]) => `<button data-v="${v}" class="${cur === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
     B.innerHTML = `
       <div class="kpis">
         <div class="kpi"><b class="num" style="color:${scoreCol(sum.score)}">${fin(sum.score) ? Math.round(sum.score * 100) : "–"}</b><span>Ø Score</span></div>
         <div class="kpi"><b class="num">${sum.n}</b><span>Schüsse</span></div>
-        <div class="kpi"><b class="num">${sum.known ? f0(sum.goals / sum.known * 100) + " %" : "–"}</b><span>Tore (erkannt)</span></div>
+        <div class="kpi"><b class="num">${sum.known ? f0(sum.goals / sum.known * 100) + " %" : "–"}</b><span>Tore</span></div>
       </div>
-      ${lowFps ? `<div class="card small" style="border-color:rgba(243,183,79,.35)"><b style="color:var(--warn)">${f0(S.track.fps)} FPS:</b> <span class="muted">Ballführung ist gut messbar. Austrittswinkel, Treffpunkt und Schusstempo sind bei dieser Bildrate nur grob. Für genaue Werte mit Zeitlupe (120–240 FPS) filmen.</span></div>` : ""}
-      <div class="card"><h3>Teilscores</h3><table class="mtab">
-        ${scoreRow("Weite (Eckschüsse)", sum.s_pos, SET.wPos)}${scoreRow("Austrittswinkel", sum.s_ang, SET.wAng)}${scoreRow("Ballführung " + (SET.latMode === "ziel" ? "(Tempo)" : "(Konstanz)"), sum.s_lat, SET.wLat)}${scoreRow("Schusstempo", sum.s_spd, SET.wSpd)}
-      </table><div class="tiny" style="margin-top:6px">Gewichte und Bewertungsregeln in den Einstellungen.</div></div>
-      <div class="card"><h3>Trefferbild</h3><canvas class="chart" id="chHit"></canvas><div class="tiny" style="margin-top:4px">Waagerecht: wo der Ball die Torlinie kreuzt. Senkrecht: Austrittswinkel. Ideal ist nah am Pfosten und nah an der Mittellinie.</div></div>
+      ${sum.unsure ? `<div class="note w"><b>${sum.unsure} unsichere${sum.unsure === 1 ? "r Schuss" : " Schüsse"}</b> ausgeklammert. Unter „Schüsse“ prüfen und bei Bedarf mitzählen.</div>` : ""}
+      ${lowFps ? `<div class="note w"><b>${f0(S.track.fps)} Bilder/s:</b> Lateralgeschwindigkeit gut messbar, Winkel, Treffpunkt und Tempo nur grob. Ist das eine verlangsamte Zeitlupe, hier den Faktor wählen:
+        <div class="seg" id="resFac" style="margin-top:8px">${[1, 2, 4, 8].map(v => `<button data-f="${v}" class="${fac() === v ? "on" : ""}">${v === 1 ? "Normal" : "×" + v}</button>`).join("")}</div></div>` : ""}
+      <div class="card big">
+        <div class="row" style="margin-bottom:10px"><h3 class="grow" style="margin:0">Alle Schüsse</h3>
+          ${S.still ? segB("fView", [["top", "Draufsicht"], ["cam", "Kamera"]], RESF.view) : ""}</div>
+        <div class="row" style="gap:6px;margin-bottom:10px">${segB("fSide", [["all", "Alle"], ["links", "Links"], ["rechts", "Rechts"]], RESF.side)}${segB("fOut", [["all", "Alle"], ["tor", "Tore"], ["fehl", "Fehl"]], RESF.out)}</div>
+        <canvas class="chart" id="chAll" style="touch-action:manipulation"></canvas>
+        <div id="allInfo" class="small muted" style="min-height:22px;margin-top:8px">${fsh.length} ${fsh.length === 1 ? "Schuss" : "Schüsse"} · Tippe auf eine Bahn für Details.</div>
+        <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm grow" id="allShare">Als Bild teilen</button><button class="btn sm grow" id="allClips">Schüsse prüfen</button></div>
+      </div>
+      <div class="card"><h3>Treffpunkte an der Torlinie</h3><canvas class="chart" id="chLine"></canvas><div class="tiny" style="margin-top:6px">Jeder Punkt ein Schuss, Balken = Mittel ± Streuung pro Ecke, gestrichelt = idealer Treffpunkt am Pfosten.</div></div>
+      <div class="card"><h3>Austrittswinkel</h3><canvas class="chart" id="chFan"></canvas><div class="tiny" style="margin-top:6px">Aus Sicht des Schützen, zur Lesbarkeit 3-fach aufgespreizt. Dicke Linie = Mittel je Ecke, Fläche = Streuung, grün = Winkel ohne Abzug.</div></div>
+      <div class="card"><h3>Lateralgeschwindigkeit & Seitweg</h3><canvas class="chart" id="chLat"></canvas></div>
       <div class="card"><h3>Hinweise</h3>${sum.hints.map(h => `<div class="hint"><i>${h[0]}</i><span>${esc(h[1])}</span></div>`).join("")}<div class="tiny" style="margin-top:6px">Automatisch aus festen Regeln berechnet, noch kein Coach.</div></div>
-      <div class="card"><h3>Score-Verlauf</h3><canvas class="chart" id="chTrend"></canvas></div>
-      <div class="card"><h3>Ballführung gegen Austrittswinkel</h3><canvas class="chart" id="chScat"></canvas></div>
+      <div class="card"><h3>Teilscores</h3><table class="mtab">
+        ${scoreRow("Weite (Eckschüsse)", sum.s_pos, SET.wPos)}${scoreRow("Austrittswinkel", sum.s_ang, SET.wAng)}${scoreRow("Lateralgeschw. " + (SET.latMode === "ziel" ? "(Tempo)" : "(Konstanz)"), sum.s_lat, SET.wLat)}${scoreRow("Schusstempo", sum.s_spd, SET.wSpd)}
+      </table><div class="tiny" style="margin-top:6px">Gewichte und Bewertungsregeln in den Einstellungen.</div></div>
       <div class="card"><h3>Kennzahlen (Mittel ± Streuung)</h3><table class="mtab">
-        ${mRow("Ballführung beim Lösen", sum.metrics.latRel, "m/s", 2)}
+        ${mRow("Lateralgeschw. beim Lösen", sum.metrics.latRel, "m/s", 2)}
+        ${mRow("Lateralgeschw. Spitze", sum.metrics.latPeak, "m/s", 2)}
         ${mRow("Seitweg", sum.metrics.latDist, "mm", 0)}
         ${mRow("Rückwärtsdrift", sum.metrics.drift, "mm", 1)}
         ${mRow("Austrittswinkel (Betrag)", sum.metrics.angle, "°", 1)}
@@ -1857,8 +2044,18 @@ function renderRes() {
         ${mRow("Liegezeit", sum.metrics.rest, "s", 1)}
         ${mRow("Antäuscher pro Schuss", sum.metrics.fakes, "", 1)}
       </table></div>
+      <div class="card"><h3>Score-Verlauf</h3><canvas class="chart" id="chTrend"></canvas></div>
+      <div class="card"><h3>Treffpunkt × Winkel</h3><canvas class="chart" id="chHit"></canvas><div class="tiny" style="margin-top:4px">Waagerecht: wo der Ball die Torlinie kreuzt. Senkrecht: Austrittswinkel. Ideal: nah am Pfosten und nah an der Mittellinie.</div></div>
+      <div class="card"><h3>Lateralgeschwindigkeit gegen Austrittswinkel</h3><canvas class="chart" id="chScat"></canvas></div>
       <div class="card"><h3>Treffer gegen Fehlschuss</h3>${compareTable(sh)}</div>`;
-    requestAnimationFrame(() => { drawHit($("chHit"), sh); drawTrend($("chTrend"), sh); drawScat($("chScat"), sh); });
+    const bindSeg = (id, k) => { const el = $(id); if (el) el.querySelectorAll("button").forEach(b => b.onclick = () => { RESF[k] = b.dataset.v; RESF.sel = -1; renderRes(); }); };
+    bindSeg("fSide", "side"); bindSeg("fOut", "out"); bindSeg("fView", "view");
+    if ($("resFac")) $("resFac").querySelectorAll("button").forEach(b => b.onclick = () => resFactor(+b.dataset.f));
+    $("allShare").onclick = () => shareOverview(fsh);
+    $("allClips").onclick = () => { saveS(); openClips(); };
+    const cvA = $("chAll");
+    cvA.onclick = e => { const r = cvA.getBoundingClientRect(); pickShot(fsh, e.clientX - r.left, e.clientY - r.top); };
+    requestAnimationFrame(() => { drawAll(cvA, fsh); drawLine($("chLine"), fsh); drawFan($("chFan"), fsh); drawLatStrips($("chLat"), fsh); drawHit($("chHit"), fsh); drawTrend($("chTrend"), sh); drawScat($("chScat"), fsh); });
   } else if (resTab === "shots") {
     if (!sh.length && !S.shots.length) { B.innerHTML = '<div class="empty">Keine Schüsse erkannt. Prüfe die Kalibrierung oder markiere Schüsse in der Zeitleiste.</div>'; return; }
     B.innerHTML = `<div class="list">${S.shots.map((o, n) => shotItem(o, n)).join("")}</div>`;
@@ -1872,13 +2069,13 @@ function compareTable(sh) {
   if (g.length < 2 || b.length < 2) return '<div class="tiny">Braucht mindestens 2 Tore und 2 Fehlschüsse. Ergebnisse lassen sich pro Schuss korrigieren.</div>';
   const row = (l, k, u, d, abs) => { const f = o => abs ? Math.abs(o[k]) : o[k]; const a = mean(g.map(f).filter(fin)), c = mean(b.map(f).filter(fin)); const ff = d === 0 ? f0 : d === 1 ? f1 : f2; return `<tr><td>${l}</td><td class="num" style="text-align:right">${ff(a)}</td><td class="num">${ff(c)} ${u}</td></tr>`; };
   return `<table class="mtab"><tr><td class="tiny">${g.length} Tore · ${b.length} Fehlschüsse</td><td class="tiny" style="text-align:right">Tor</td><td class="tiny">Fehl</td></tr>
-    ${row("Ballführung", "latRel", "m/s", 2)}${row("Rückwärtsdrift", "drift", "mm", 1)}${row("Winkel", "angle", "°", 1, true)}${row("Seitweg", "latDist", "mm", 0, true)}${row("Liegezeit", "rest", "s", 1)}</table>`;
+    ${row("Lateralgeschw.", "latRel", "m/s", 2)}${row("Rückwärtsdrift", "drift", "mm", 1)}${row("Winkel", "angle", "°", 1, true)}${row("Seitweg", "latDist", "mm", 0, true)}${row("Liegezeit", "rest", "s", 1)}</table>`;
 }
 function shotItem(o, n) {
   const oc = OUT[o.outcome] || OUT.unklar;
-  return `<button class="it" data-n="${n}" style="${o.deleted ? "opacity:.4" : ""}"><div class="sc num" style="color:${scoreCol(o.score)}">${fin(o.score) ? Math.round(o.score * 100) : "–"}</div>
+  return `<button class="it" data-n="${n}" style="${o.deleted || o.unsure ? "opacity:.5" : ""}"><div class="sc num" style="color:${scoreCol(o.score)}">${fin(o.score) ? Math.round(o.score * 100) : "–"}</div>
     <div class="tx"><b>#${n + 1} · ${tfmt(o.t)} ${o.deleted ? "(ausgeblendet)" : ""}</b><span class="num">${o.latRel > 0 ? f2(o.latRel) + " m/s" : "ohne Ziehen"} · ${fin(o.angle) ? f1(o.angle) + "°" : "Winkel –"} · ${fin(o.xCross) ? f0(o.xCross) + " mm" : "Treffpunkt –"}</span>
-    <span style="margin-top:4px;display:flex;gap:5px"><span class="chip ${oc[1]}">${oc[0]}</span><span class="chip">${TGT[o.target]}</span>${o.fakes ? `<span class="chip">${o.fakes} Antäuscher</span>` : ""}</span></div></button>`;
+    <span style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap"><span class="chip ${oc[1]}">${oc[0]}</span><span class="chip">${TGT[o.target]}</span>${o.fakes ? `<span class="chip">${o.fakes} Antäuscher</span>` : ""}${o.unsure && !o.deleted ? `<span class="chip w">unsicher</span>` : ""}</span></div></button>`;
 }
 
 /* ---------------- Diagramme ---------------- */
@@ -1930,10 +2127,174 @@ function drawScat(cv, sh) {
   const X = v => 34 + v / xm * (w - 48), Y = a => 10 + (1 - a / am) * (h - 34);
   c.strokeStyle = "rgba(255,255,255,.08)"; c.beginPath(); c.moveTo(34, Y(0)); c.lineTo(w - 14, Y(0)); c.moveTo(34, 10); c.lineTo(34, Y(0)); c.stroke();
   c.fillStyle = "#6f7c74"; c.fillText("0°", 8, Y(0) + 4); c.fillText(f0(am) + "°", 6, 18);
-  c.fillText("Ballführung beim Lösen (m/s) →", 34, h - 6); c.textAlign = "right"; c.fillText(f1(xm), w - 14, h - 6); c.textAlign = "left";
+  c.fillText("Lateralgeschw. beim Lösen (m/s) →", 34, h - 6); c.textAlign = "right"; c.fillText(f1(xm), w - 14, h - 6); c.textAlign = "left";
   pts.forEach(o => { c.fillStyle = OCOL[o.outcome] || "#888"; c.beginPath(); c.arc(X(o.latRel), Y(Math.abs(o.angle)), 4.5, 0, 7); c.fill(); });
   const r = pearson(pts.map(o => o.latRel), pts.map(o => Math.abs(o.angle)));
   if (fin(r)) { c.fillStyle = "#a3b0a8"; c.textAlign = "right"; c.fillText("r = " + f2(r), w - 14, 20); c.textAlign = "left"; }
+}
+
+/* ---------------- Gesamtbild: alle Schüsse in einem Bild ---------------- */
+function allGeom(w) {
+  const half = GEO.goalW / 2, xr = half + 120, ybot = GEO.rodY + 70, sc = (w - 16) / (2 * xr);
+  return { half, xr, ybot, sc, h: Math.round((ybot + 26) * sc + 40), P: (x, y) => [w / 2 + x * sc, 24 + (y + 6) * sc] };
+}
+function shotPaths(o) { // Seitbewegung und Schussbahn in Torkoordinaten
+  const F = S.track.frames, lat = [];
+  for (let q = o.s; q <= o.i; q++) if (trailOK(o, q)) lat.push([F[q].gx, F[q].gy]);
+  const fr = F[o.i], rel = fin(fr.gx) ? [fr.gx, fr.gy] : null;
+  let end = null;
+  if (fin(o.xCross)) end = [o.xCross, 0];
+  else if (o.postI && o.postI.length) { const z = F[o.postI[o.postI.length - 1]]; end = [z.gx, z.gy]; }
+  return { lat, rel, end };
+}
+function drawAllCore(c, w, h, sh, opt) {
+  const map = [];
+  const sel = opt.sel, dim = sel >= 0;
+  if (opt.view === "cam" && opt.img) {
+    const ar = opt.img.naturalHeight / opt.img.naturalWidth; let dw = w, dh = w * ar; if (dh > h) { dh = h; dw = h / ar; }
+    const ox = (w - dw) / 2, k = dw / GEO.vw;
+    c.drawImage(opt.img, ox, 0, dw, dh); c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(ox, 0, dw, dh);
+    const T = (x, y) => { const q = GEO.goal2img(x, y); return [ox + q[0] * k, q[1] * k]; };
+    const L = (a, b, col, lw) => { const p = T(...a), q = T(...b); c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); };
+    L([-GEO.goalW / 2, 0], [GEO.goalW / 2, 0], "#6cc4ff", 3);
+    sh.forEach((o, n) => drawOne(c, o, n, T, sel, dim, map));
+    return map;
+  }
+  const G = allGeom(w), P = G.P;
+  drawField(c, P, GEO, G.xr, G.ybot);
+  sh.forEach((o, n) => drawOne(c, o, n, P, sel, dim, map));
+  // Streuung der Treffpunkte pro Ecke (Mittel ± Standardabweichung) knapp über der Torlinie
+  ["links", "rechts"].forEach(side => {
+    const xs = sh.filter(o => o.target === side && fin(o.xCross)).map(o => o.xCross); if (xs.length < 2) return;
+    const m = mean(xs), sdv = sd(xs), a = P(m - sdv, 0), b = P(m + sdv, 0), mp = P(m, 0);
+    c.fillStyle = "rgba(255,255,255,.16)"; roundRect(c, a[0], a[1] - 17, Math.max(2, b[0] - a[0]), 7, 3.5); c.fill();
+    c.fillStyle = "#fff"; c.beginPath(); c.moveTo(mp[0], mp[1] - 9); c.lineTo(mp[0] - 4, mp[1] - 15); c.lineTo(mp[0] + 4, mp[1] - 15); c.closePath(); c.fill();
+  });
+  return map;
+}
+function drawOne(c, o, n, P, sel, dim, map) {
+  const { lat, rel, end } = shotPaths(o), col = OCOL[o.outcome] || "#8a958e", on = sel === n;
+  c.globalAlpha = dim && !on ? 0.16 : 1;
+  if (lat.length > 1) { c.strokeStyle = on ? "#c9f5a8" : "rgba(155,227,107,.55)"; c.lineWidth = on ? 2.4 : 1.3; c.lineJoin = "round"; c.beginPath(); lat.forEach((p, k) => { const q = P(...p); k ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }); c.stroke(); }
+  let rp = null, ep = null;
+  if (rel && end) { rp = P(...rel); ep = P(...end); c.strokeStyle = col; c.globalAlpha = dim && !on ? 0.16 : on ? 1 : 0.62; c.lineWidth = on ? 3 : 1.7; c.beginPath(); c.moveTo(rp[0], rp[1]); c.lineTo(ep[0], ep[1]); c.stroke(); }
+  c.globalAlpha = dim && !on ? 0.2 : 1;
+  if (rel) { rp = rp || P(...rel); c.fillStyle = "#f3b74f"; c.beginPath(); c.arc(rp[0], rp[1], on ? 3.6 : 2.4, 0, 7); c.fill(); }
+  if (ep) { c.fillStyle = col; c.beginPath(); c.arc(ep[0], ep[1], on ? 6 : 4, 0, 7); c.fill(); if (on) { c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke(); } }
+  c.globalAlpha = 1;
+  map.push({ n, rp, ep });
+}
+function drawAll(cv, sh) {
+  if (!cv || !GEO) return;
+  const w = cv.clientWidth || 340;
+  let h = allGeom(w).h;
+  if (RESF.view === "cam" && S.still) {
+    if (!RESF.img || RESF.img.dataset.id !== S.id) { RESF.img = new Image(); RESF.img.dataset.id = S.id; RESF.img.onload = () => drawAll(cv, sh); RESF.img.src = S.still; }
+    if (!RESF.img.complete || !RESF.img.naturalWidth) { prepChart(cv, h); return; }
+    h = Math.min(Math.round(w * RESF.img.naturalHeight / RESF.img.naturalWidth), Math.round(window.innerHeight * 0.62));
+  }
+  const [c] = prepChart(cv, h);
+  RESF.map = drawAllCore(c, w, h, sh, { sel: RESF.sel, view: RESF.view, img: RESF.img });
+  RESF.list = sh;
+  if (!sh.length) { c.fillStyle = "#6f7c74"; c.font = "13px -apple-system,system-ui"; c.textAlign = "center"; c.fillText("Keine Schüsse in dieser Auswahl", w / 2, h / 2); c.textAlign = "left"; }
+}
+function pickShot(sh, x, y) {
+  if (!RESF.map) return;
+  let best = -1, bd = 24;
+  const dSeg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy || 1, t = clamp(((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l, 0, 1); return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+  RESF.map.forEach(m => { let d = 1e9; if (m.ep) d = Math.min(d, Math.hypot(x - m.ep[0], y - m.ep[1]) * 0.8); if (m.rp && m.ep) d = Math.min(d, dSeg([x, y], m.rp, m.ep)); if (d < bd) { bd = d; best = m.n; } });
+  RESF.sel = best === RESF.sel ? -1 : best;
+  drawAll($("chAll"), sh);
+  const I = $("allInfo"); if (!I) return;
+  if (RESF.sel < 0) { I.innerHTML = `${sh.length} ${sh.length === 1 ? "Schuss" : "Schüsse"} · Tippe auf eine Bahn für Details.`; return; }
+  const o = sh[RESF.sel], idx = S.shots.indexOf(o), oc = OUT[o.outcome] || OUT.unklar;
+  I.innerHTML = `<div class="row" style="gap:8px"><span class="grow"><b style="color:var(--tx)">Schuss ${idx + 1}</b> · ${fin(o.angle) ? f1(Math.abs(o.angle)) + "°" : "–"} · ${fin(o.xCross) ? f0(Math.abs(o.xCross)) + " mm" : "–"} · ${o.latRel > 0 ? f2(o.latRel) + " m/s" : "–"} · <span style="color:${OCOL[o.outcome]}">${oc[0]}</span></span><button class="btn sm pri" id="allOpen">Öffnen</button></div>`;
+  $("allOpen").onclick = () => openShot(idx);
+}
+/* Treffpunkte an der Torlinie: Punkte gestapelt, Mittel ± Streuung pro Ecke */
+function drawLine(cv, sh) {
+  if (!cv) return; const [c, w, h] = prepChart(cv, 150);
+  const half = GEO.goalW / 2, xr = half + 45, X = x => 12 + (x + xr) / (2 * xr) * (w - 24), base = h - 30;
+  c.fillStyle = "rgba(108,196,255,.07)"; c.fillRect(X(-half), 8, X(half) - X(-half), base - 8);
+  c.strokeStyle = "#6cc4ff"; c.lineWidth = 3; c.beginPath(); c.moveTo(X(-half), base); c.lineTo(X(half), base); c.stroke();
+  c.fillStyle = "#6cc4ff"; [-half, half].forEach(x => c.fillRect(X(x) - 2, 8, 4, base - 8));
+  const ideal = half - SET.ballMM / 2 - 3; c.strokeStyle = "rgba(155,227,107,.5)"; c.setLineDash([3, 4]); c.lineWidth = 1;
+  [-ideal, ideal].forEach(x => { c.beginPath(); c.moveTo(X(x), 8); c.lineTo(X(x), base); c.stroke(); }); c.setLineDash([]);
+  // Punkte stapeln
+  const pts = sh.filter(o => fin(o.xCross)).map(o => ({ x: clamp(o.xCross, -xr, xr), o })).sort((a, b) => a.x - b.x), stack = [];
+  pts.forEach(p => { const px = X(p.x); let row = 0; while (stack.some(s => s.row === row && Math.abs(s.px - px) < 9)) row++; stack.push({ px, row }); c.fillStyle = OCOL[p.o.outcome] || "#888"; c.beginPath(); c.arc(px, base - 8 - row * 9, 4, 0, 7); c.fill(); });
+  ["links", "rechts"].forEach(side => {
+    const xs = sh.filter(o => o.target === side && fin(o.xCross)).map(o => o.xCross); if (xs.length < 2) return;
+    const m = mean(xs), sdv = sd(xs); c.fillStyle = "rgba(255,255,255,.18)"; roundRect(c, X(m - sdv), base + 6, Math.max(2, X(m + sdv) - X(m - sdv)), 6, 3); c.fill();
+    c.fillStyle = "#fff"; c.fillRect(X(m) - 1, base + 3, 2, 12);
+    c.fillStyle = "#a3b0a8"; c.font = "10.5px -apple-system,system-ui"; c.textAlign = "center"; c.fillText(f0(Math.abs(m)) + " ± " + f0(sdv) + " mm", X(m), h - 3);
+  });
+  c.textAlign = "left"; c.fillStyle = "#6f7c74"; c.font = "10.5px -apple-system,system-ui"; c.fillText("links", 12, 18); c.textAlign = "right"; c.fillText("rechts", w - 12, 18); c.textAlign = "left";
+  if (!pts.length) { c.fillStyle = "#6f7c74"; c.fillText("Noch keine Treffpunkte", 14, 40); }
+}
+/* Winkel-Fächer */
+function drawFan(cv, sh) {
+  if (!cv) return; const [c, w, h] = prepChart(cv, 200);
+  const ox = w / 2, oy = h - 14, R = Math.min(h - 62, w / 2 - 34), amp = 3, rad = a => (a * amp) * Math.PI / 180;
+  const ray = (a, r) => [ox + Math.sin(rad(a)) * r, oy - Math.cos(rad(a)) * r];
+  c.strokeStyle = "rgba(255,255,255,.08)"; c.lineWidth = 1; c.font = "10px -apple-system,system-ui"; c.textAlign = "center";
+  [-15, -10, -5, 0, 5, 10, 15].forEach(a => { const p = ray(a, R + 4); c.beginPath(); c.moveTo(ox, oy); c.lineTo(p[0], p[1]); c.stroke(); c.fillStyle = "#6f7c74"; const t = ray(a, R + 14); c.fillText((a > 0 ? "+" : "") + a + "°", t[0], t[1] + 3); });
+  const tol = SET.angTol; c.fillStyle = "rgba(155,227,107,.10)"; c.beginPath(); c.moveTo(ox, oy); for (let a = -tol; a <= tol + 1e-6; a += 0.5) { const p = ray(a, R); c.lineTo(p[0], p[1]); } c.closePath(); c.fill();
+  const as = sh.filter(o => fin(o.angle));
+  as.forEach(o => { const p = ray(clamp(o.angle, -20, 20), R * 0.92); c.strokeStyle = OCOL[o.outcome] || "#888"; c.globalAlpha = 0.5; c.lineWidth = 1.2; c.beginPath(); c.moveTo(ox, oy); c.lineTo(p[0], p[1]); c.stroke(); c.globalAlpha = 1; c.fillStyle = OCOL[o.outcome] || "#888"; c.beginPath(); c.arc(p[0], p[1], 2.8, 0, 7); c.fill(); });
+  // Mittel ± Streuung – getrennt nach Ecke, weil links und rechts gegensätzliche Winkel haben
+  const groups = [["links", "#6cc4ff"], ["rechts", "#f3b74f"]].map(([k, col]) => [k, col, as.filter(o => o.target === k).map(o => o.angle)]).filter(g => g[2].length >= 2);
+  const parts = [];
+  (groups.length ? groups : [["alle", "#f3b74f", as.map(o => o.angle)]]).forEach(([k, col, v]) => {
+    if (v.length < 2) return; const m = mean(v), sdv = sd(v);
+    c.fillStyle = col; c.globalAlpha = 0.14; c.beginPath(); c.moveTo(ox, oy); for (let a = m - sdv; a <= m + sdv + 1e-6; a += 0.25) { const p = ray(clamp(a, -20, 20), R * 0.98); c.lineTo(p[0], p[1]); } c.closePath(); c.fill(); c.globalAlpha = 1;
+    const p = ray(clamp(m, -20, 20), R); c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(ox, oy); c.lineTo(p[0], p[1]); c.stroke();
+    parts.push([(k === "alle" ? "" : (k === "links" ? "Links " : "Rechts ")) + (m >= 0 ? "+" : "") + f1(m) + "° ± " + f1(sdv) + "°", col]);
+  });
+  c.textAlign = "left"; c.font = "600 12px -apple-system,system-ui"; let x = 6;
+  parts.forEach(([t, col]) => { c.fillStyle = col; c.fillText(t, x, 14); x += c.measureText(t).width + 16; });
+  c.fillStyle = "#6cc4ff"; c.beginPath(); c.arc(ox, oy, 4, 0, 7); c.fill();
+  c.fillStyle = "#6f7c74"; c.font = "10.5px -apple-system,system-ui"; c.textAlign = "right"; c.fillText("+ = nach rechts", w - 4, h - 4); c.textAlign = "left";
+  if (!as.length) { c.fillStyle = "#6f7c74"; c.fillText("Noch keine Winkel gemessen", 6, 14); }
+}
+/* Lateralgeschwindigkeit und Seitweg als Punkte-Streifen */
+function drawLatStrips(cv, sh) {
+  if (!cv) return; const [c, w, h] = prepChart(cv, 156);
+  const rows = [["Lateralgeschw. beim Lösen", sh.filter(o => o.latRel > 0).map(o => [o.latRel, o]), "m/s", f2], ["Seitweg", sh.filter(o => fin(o.latDist) && o.latRel > 0).map(o => [Math.abs(o.latDist), o]), "mm", f0]];
+  rows.forEach(([lab, vals, unit, fmt], k) => {
+    const y0 = 8 + k * 76, y = y0 + 32;
+    c.fillStyle = "#a3b0a8"; c.font = "11.5px -apple-system,system-ui"; c.textAlign = "left"; c.fillText(lab, 8, y0 + 10);
+    if (vals.length < 1) { c.fillStyle = "#6f7c74"; c.fillText("–", 8, y); return; }
+    const v = vals.map(a => a[0]), lo = Math.min(...v), hi = Math.max(...v), pad = (hi - lo) * 0.15 || hi * 0.2 || 1, a = Math.max(0, lo - pad), b = hi + pad;
+    const X = x => 14 + (x - a) / (b - a) * (w - 28);
+    c.strokeStyle = "rgba(255,255,255,.1)"; c.lineWidth = 1; c.beginPath(); c.moveTo(14, y); c.lineTo(w - 14, y); c.stroke();
+    vals.forEach(([x, o], i) => { c.fillStyle = OCOL[o.outcome] || "#888"; c.globalAlpha = .85; c.beginPath(); c.arc(X(x), y + ((i % 3) - 1) * 5, 3.6, 0, 7); c.fill(); c.globalAlpha = 1; });
+    const md = median(v); c.fillStyle = "#fff"; c.fillRect(X(md) - 1, y - 12, 2, 24);
+    c.textAlign = "right"; c.fillStyle = "#eef3ef"; c.font = "600 11.5px -apple-system,system-ui"; c.fillText("Median " + fmt(md) + " " + unit + (v.length > 1 ? " · ± " + fmt(sd(v)) : ""), w - 8, y0 + 10);
+    c.font = "10px -apple-system,system-ui"; c.fillStyle = "#6f7c74"; c.textAlign = "left"; c.fillText(fmt(a), 14, y + 22); c.textAlign = "right"; c.fillText(fmt(b), w - 14, y + 22);
+  });
+  c.textAlign = "left";
+}
+/* Gesamtbild als Bild teilen (logisch 540 px breit, doppelt aufgelöst) */
+async function shareOverview(sh) {
+  const LW = 540, K = 2, G = allGeom(LW - 32), sum = S.summary, cv = document.createElement("canvas");
+  const top = 132, lineH = 150, LH = top + G.h + lineH + 54; cv.width = LW * K; cv.height = LH * K;
+  const c = cv.getContext("2d"); c.scale(K, K);
+  c.fillStyle = "#0d110f"; c.fillRect(0, 0, LW, LH);
+  c.fillStyle = "#eef3ef"; c.font = "700 26px -apple-system,system-ui"; c.fillText(S.title || "Schussanalyse", 16, 40);
+  c.fillStyle = "#a3b0a8"; c.font = "14px -apple-system,system-ui"; c.fillText(new Date(S.date).toLocaleDateString("de-DE") + " · " + sh.length + (sh.length === 1 ? " Schuss" : " Schüsse") + (RESF.side !== "all" ? " · Ecke " + RESF.side : "") + (RESF.out !== "all" ? " · " + (RESF.out === "tor" ? "nur Tore" : "nur Fehlschüsse") : ""), 16, 62);
+  const kp = [["Ø Score", fin(sum.score) ? String(Math.round(sum.score * 100)) : "–"], ["Tore", sum.known ? f0(sum.goals / sum.known * 100) + " %" : "–"], ["Winkel", sum.metrics.angle.n ? f1(sum.metrics.angle.m) + "°" : "–"], ["Lateral", sum.metrics.latRel.n ? f2(sum.metrics.latRel.m) + " m/s" : "–"]];
+  const kw = (LW - 32 - 18) / 4;
+  kp.forEach(([l, v], k) => { const x = 16 + k * (kw + 6); c.fillStyle = "#18201c"; roundRect(c, x, 76, kw, 44, 10); c.fill(); c.fillStyle = "#9be36b"; c.font = "700 16px -apple-system,system-ui"; c.fillText(v, x + 9, 96); c.fillStyle = "#a3b0a8"; c.font = "11px -apple-system,system-ui"; c.fillText(l, x + 9, 112); });
+  c.save(); c.translate(16, top); drawAllCore(c, LW - 32, G.h, sh, { sel: -1, view: "top" }); c.restore();
+  // Torlinie unten (eigene Zeichnung in passender Größe)
+  const lc = document.createElement("canvas"); lc.style.cssText = "position:fixed;left:-3000px;top:0;width:" + (LW - 32) + "px"; document.body.appendChild(lc);
+  drawLine(lc, sh); c.drawImage(lc, 16, top + G.h + 14, LW - 32, lineH); lc.remove();
+  c.fillStyle = "#6f7c74"; c.font = "11px -apple-system,system-ui"; c.fillText("Schussanalyse · Sicht des Schützen · Tor oben", 16, LH - 14);
+  const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+  const name = (S.title || "schussanalyse").replace(/[^\wäöüÄÖÜß -]/g, "") + ".png", f = new File([blob], name, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
+  else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
 }
 
 /* ---------------- Zeitleiste ---------------- */
@@ -1986,7 +2347,8 @@ $("resMore").onclick = () => {
   $("mCsv").onclick = exportCSV;
   $("mClips").onclick = () => { $("shMore").classList.remove("on"); saveS(); openClips(); };
   $("mRecal").onclick = () => { if (!S.hasVideo) { toast("Dafür das Video erneut wählen."); return; } $("shMore").classList.remove("on"); startCalibration({ name: "", calib: S.calib }); };
-  $("mDel").onclick = async () => { if (!confirm("Session wirklich löschen?")) return; await DB.del(S.id); $("shMore").classList.remove("on"); show("sHome"); renderHome(); };
+  $("mDel").onclick = async () => { if (!confirm("Session wirklich löschen?")) return; await DB.del(S.id);
+    if (S.vidKey && !(await DB.all()).some(x => x.vidKey === S.vidKey)) await VDB.del(S.vidKey); $("shMore").classList.remove("on"); show("sHome"); renderHome(); };
   $("mClose").onclick = () => { $("shMore").classList.remove("on"); saveS(); };
 };
 $("shMore").onclick = e => { if (e.target.id === "shMore") { $("shMore").classList.remove("on"); saveS(); } };
@@ -2102,13 +2464,13 @@ function renderShotBody() {
   B.innerHTML = `
     <div class="card" style="margin-top:6px">
       <div class="row" style="margin-bottom:8px"><div class="sc num" style="width:58px;height:58px;border-radius:15px;display:grid;place-items:center;font-size:22px;font-weight:750;background:var(--card2);color:${scoreCol(o.score)}">${fin(o.score) ? Math.round(o.score * 100) : "–"}</div>
-      <div class="grow small muted">Score aus Weite, Winkel und Ballführung. ${o.target === "mitte" ? "Bei Mitte zählt die Weite nicht." : ""}</div></div>
+      <div class="grow small muted">Score aus Weite, Winkel und Lateralgeschwindigkeit. ${o.target === "mitte" ? "Bei Mitte zählt die Weite nicht." : ""}</div></div>
       <div class="fld" style="margin-bottom:8px">Ergebnis<div class="opts" id="oOut">${Object.keys(OUT).map(k => `<button data-k="${k}" class="${o.outcome === k ? "on" : ""}">${OUT[k][0]}</button>`).join("")}</div></div>
       <div class="fld">Ziel <span class="tiny">(automatisch: ${TGT[o.autoTarget]})</span><div class="opts" id="oTgt">${Object.keys(TGT).map(k => `<button data-k="${k}" class="${o.target === k ? "on" : ""}">${TGT[k]}</button>`).join("")}</div></div>
     </div>
     <div class="card"><table class="mtab">
-      <tr><td>${q(o.qLat)}Ballführung beim Lösen</td><td class="num">${o.latRel > 0 ? f2(o.latRel) + " m/s nach " + (o.latDir > 0 ? "rechts" : "links") : "ohne Ziehen"}</td></tr>
-      <tr><td>${q(o.qLat)}Spitze Ballführung</td><td class="num">${f2(o.latPeak)} m/s</td></tr>
+      <tr><td>${q(o.qLat)}Lateralgeschw. beim Lösen</td><td class="num">${o.latRel > 0 ? f2(o.latRel) + " m/s nach " + (o.latDir > 0 ? "rechts" : "links") : "ohne Ziehen"}</td></tr>
+      <tr><td>${q(o.qLat)}Lateralgeschw. Spitze</td><td class="num">${f2(o.latPeak)} m/s</td></tr>
       <tr><td>${q(o.qLat)}Seitweg · Dauer</td><td class="num">${f0(Math.abs(o.latDist))} mm · ${f0(o.latDur * 1000)} ms</td></tr>
       <tr><td>${q(o.qLat)}Rückwärtsdrift (max.)</td><td class="num">${f1(o.drift)} mm (${f1(o.driftMax)})</td></tr>
       <tr><td>${q(o.qAngle)}Austrittswinkel</td><td class="num">${fin(o.angle) ? f1(Math.abs(o.angle)) + "° " + (o.angle > 0.2 ? "nach rechts" : o.angle < -0.2 ? "nach links" : "") : "–"}</td></tr>
@@ -2118,31 +2480,49 @@ function renderShotBody() {
       <tr><td>Bilder nach dem Lösen</td><td class="num">${o.nPost}</td></tr>
     </table>
     <div class="tiny" style="margin-top:8px">${q("g")}gut gemessen ${q("w")}grob ${q("b")}nicht messbar</div></div>
-    <div class="card"><h3>Teilscores</h3><table class="mtab"><tr><td>Weite</td><td>${sc("pos")}</td></tr><tr><td>Austrittswinkel</td><td>${sc("ang")}</td></tr><tr><td>Ballführung</td><td>${sc("lat")}</td></tr><tr><td>Schusstempo</td><td>${sc("spd")}</td></tr></table></div>
+    <div class="card"><h3>Teilscores</h3><table class="mtab"><tr><td>Weite</td><td>${sc("pos")}</td></tr><tr><td>Austrittswinkel</td><td>${sc("ang")}</td></tr><tr><td>Lateralgeschw.</td><td>${sc("lat")}</td></tr><tr><td>Schusstempo</td><td>${sc("spd")}</td></tr></table></div>
     <div class="card"><h3>Draufsicht</h3><canvas class="chart" id="shTop"></canvas></div>
+    ${o.unsureWhy ? `<div class="card" style="border-color:rgba(243,183,79,.35)"><b style="color:var(--warn)">${o.unsure ? "Unsicher – zählt nicht mit" : "Unsicher, zählt aber mit"}</b><div class="small muted" style="margin:4px 0 10px">Grund: ${o.unsureWhy}. Prüf im Video, ob der Schuss richtig erkannt wurde.</div><button class="btn sm wide" id="oKeep">${o.unsure ? "Trotzdem mitzählen" : "Wieder ausklammern"}</button></div>` : ""}
     <button class="btn wide" id="oDel">${o.deleted ? "Wieder einblenden" : "Kein Schuss – ausblenden"}</button>
     ${S.hasVideo ? "" : '<div style="height:10px"></div>' + videoNeeded()}`;
   B.querySelectorAll("#oOut button").forEach(b => b.onclick = () => { S.edits.outcome[o.key] = b.dataset.k; recompute(); renderShotBody(); saveS(); });
   B.querySelectorAll("#oTgt button").forEach(b => b.onclick = () => { S.edits.target[o.key] = b.dataset.k; recompute(); renderShotBody(); saveS(); });
+  if ($("oKeep")) $("oKeep").onclick = () => { S.edits.keep = S.edits.keep || {}; if (S.edits.keep[o.key]) delete S.edits.keep[o.key]; else S.edits.keep[o.key] = 1; recompute(); renderShotBody(); saveS(); };
   $("oDel").onclick = () => { if (o.deleted) delete S.edits.del[o.key]; else S.edits.del[o.key] = 1; recompute(); renderShotBody(); saveS(); };
   bindVideoNeeded();
   requestAnimationFrame(() => drawTop($("shTop"), o));
 }
+/* Draufsicht eines Schusses – aus Sicht des Schützen: Tor oben, Dreierreihe unten, rechts = rechts */
 function drawTop(cv, o) {
-  if (!cv) return; const [c, w, h] = prepChart(cv, 220);
+  if (!cv) return; const [c, w, h] = prepChart(cv, 250);
   const F = S.track.frames, g = GEO, half = g.goalW / 2;
   const xs = [], ys = []; for (let q = Math.max(0, frameIdxBefore(o.armT)); q <= Math.min(F.length - 1, o.i + 80); q++) if (trailOK(o, q)) { xs.push(F[q].gx); ys.push(F[q].gy); }
-  const xr = Math.max(half + 40, ...xs.map(Math.abs)) + 20, ytop = Math.max(g.rodY + 60, ...ys.filter(fin)) + 10;
-  const sc = Math.min((w - 20) / (2 * xr), (h - 20) / (ytop + 40));
-  const P = (x, y) => [w / 2 + x * sc, h - 14 - (y + 20) * sc];
-  c.fillStyle = "rgba(255,255,255,.03)"; let a = P(-xr, ytop), b = P(xr, -20); c.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
-  c.strokeStyle = "#6cc4ff"; c.lineWidth = 3; a = P(-half, 0); b = P(half, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+  const xr = Math.max(half + 40, ...xs.map(Math.abs)) + 20, ybot = Math.max(g.rodY + 50, ...ys.filter(fin)) + 10;
+  const sc = Math.min((w - 20) / (2 * xr), (h - 44) / (ybot + 25));
+  const P = (x, y) => [w / 2 + x * sc, 30 + (y + 5) * sc];
+  drawField(c, P, g, xr, ybot);
+  const seg = (from, to, col, lw) => { c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = "round"; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!trailOK(o, q)) continue; const p = P(r.gx, r.gy); st ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); st = true; } c.stroke(); };
+  seg(Math.max(0, frameIdxBefore(o.armT)), o.s, "rgba(200,210,205,.45)", 1.5); seg(o.s, o.i, "#9be36b", 2.5); seg(o.i, Math.min(F.length - 1, frameIdxBefore(o.t + 0.6)), "#f3b74f", 2.5);
+  if (fin(o.xCross)) { const fr = F[o.i]; const a = P(fr.gx, fr.gy), b = P(o.xCross, 0); c.strokeStyle = "rgba(243,183,79,.8)"; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); c.fillStyle = OCOL[o.outcome]; c.beginPath(); c.arc(b[0], b[1], 5.5, 0, 7); c.fill(); }
+  const fr = F[o.i]; if (fr && fin(fr.gx)) { const p = P(fr.gx, fr.gy); c.fillStyle = "#f3b74f"; c.beginPath(); c.arc(p[0], p[1], 3.5, 0, 7); c.fill(); }
+  c.fillStyle = "#a3b0a8"; c.font = "11px -apple-system,system-ui"; c.textAlign = "left";
+  c.fillText("grau: Antäuscher · grün: Seitbewegung · orange: Schuss", 4, 12);
+}
+/* Spielfeld-Ausschnitt in Schützensicht: Torlinie oben mit Pfosten, Dreierreihe unten */
+function drawField(c, P, g, xr, ybot) {
+  const half = g.goalW / 2;
+  let a = P(-xr, -5), b = P(xr, ybot);
+  const gr = c.createLinearGradient(0, a[1], 0, b[1]); gr.addColorStop(0, "rgba(108,196,255,.06)"); gr.addColorStop(1, "rgba(155,227,107,.04)");
+  c.fillStyle = gr; roundRect(c, a[0], a[1], b[0] - a[0], b[1] - a[1], 10); c.fill();
+  // Torlinie und Tor
+  c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = 1; a = P(-xr, 0); b = P(xr, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+  c.strokeStyle = "#6cc4ff"; c.lineWidth = 4; c.lineCap = "round"; a = P(-half, 0); b = P(half, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.lineCap = "butt";
+  c.fillStyle = "#6cc4ff"; [-half, half].forEach(x => { const p = P(x, 0); c.fillRect(p[0] - 2, p[1] - 7, 4, 7); });
+  // Dreierreihe
   c.strokeStyle = "rgba(243,183,79,.35)"; c.setLineDash([4, 4]); c.lineWidth = 1; a = P(-xr, g.rodY); b = P(xr, g.rodY); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]);
-  const seg = (from, to, col) => { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); let st = false; for (let q = from; q <= to; q++) { const r = F[q]; if (!trailOK(o, q)) continue; const p = P(r.gx, r.gy); st ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); st = true; } c.stroke(); };
-  seg(Math.max(0, frameIdxBefore(o.armT)), o.s, "rgba(200,210,205,.5)"); seg(o.s, o.i, "#9be36b"); seg(o.i, Math.min(F.length - 1, frameIdxBefore(o.t + 0.6)), "#f3b74f");
-  if (fin(o.xCross)) { const fr = F[o.i]; a = P(fr.gx, fr.gy); b = P(o.xCross, 0); c.strokeStyle = "rgba(243,183,79,.8)"; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); c.fillStyle = OCOL[o.outcome]; c.beginPath(); c.arc(b[0], b[1], 5, 0, 7); c.fill(); }
-  c.fillStyle = "#6f7c74"; c.fillText("Tor", P(half, 0)[0] + 6, P(0, 0)[1] + 4); c.fillText("Dreierreihe", 8, P(0, g.rodY)[1] - 4);
-  c.fillStyle = "#a3b0a8"; c.fillText("grau: Antäuscher · grün: Schussbewegung · orange: Schuss", 8, 14);
+  c.fillStyle = "#6f7c74"; c.font = "10.5px -apple-system,system-ui"; c.textAlign = "left";
+  c.fillText("Tor", P(half, 0)[0] + 8, P(0, 0)[1] + 4); c.fillText("Dreierreihe", P(-xr, 0)[0] + 4, P(0, g.rodY)[1] - 5);
+  c.textAlign = "right"; c.fillText("rechts →", P(xr, 0)[0] - 4, P(0, ybot)[1] - 4); c.textAlign = "left"; c.fillText("← links", P(-xr, 0)[0] + 4, P(0, ybot)[1] - 4);
 }
 
 /* =========================================================================
@@ -2153,12 +2533,16 @@ function openSettings() {
   const In = $("setIn");
   const num = (k, l, step, unit) => `<label class="fld">${l}${unit ? " (" + unit + ")" : ""}<input type="text" inputmode="decimal" data-k="${k}" value="${String(SET[k]).replace(".", ",")}"></label>`;
   In.innerHTML = `<h2>Einstellungen</h2>
+    <div class="sec">Ablauf</div>
+    <div class="sgrid"><label class="fld">Nach der Suche<select data-k="autoFlow"><option value="1" ${SET.autoFlow ? "selected" : ""}>Direkt analysieren (empfohlen)</option><option value="0" ${SET.autoFlow ? "" : "selected"}>Erst Clips prüfen</option></select></label>
+      <label class="fld">Video in der App behalten<select data-k="keepVid"><option value="1" ${SET.keepVid ? "selected" : ""}>Ja</option><option value="0" ${SET.keepVid ? "" : "selected"}>Nein</option></select></label></div>
+    <div class="tiny" id="sStore">Speicher wird geprüft …</div>
     <div class="sec">Score-Gewichte</div>
-    <div class="sgrid">${num("wPos", "Weite", 0.5)}${num("wAng", "Austrittswinkel", 0.5)}${num("wLat", "Ballführung", 0.5)}${num("wSpd", "Schusstempo", 0.5)}</div>
+    <div class="sgrid">${num("wPos", "Weite", 0.5)}${num("wAng", "Austrittswinkel", 0.5)}${num("wLat", "Lateralgeschw.", 0.5)}${num("wSpd", "Schusstempo", 0.5)}</div>
     <div class="tiny">0 = zählt nicht. Schusstempo steht auf 0, weil es ohne Zeitlupe unzuverlässig ist.</div>
     <div class="sec">Bewertung</div>
     <div class="sgrid">${num("angTol", "Winkel ohne Abzug bis", 0.5, "°")}${num("angMax", "Winkel mit Score 0 ab", 1, "°")}</div>
-    <div class="fld" style="margin-bottom:8px">Ballführung bewerten<div class="seg" id="sLat"><button data-v="konstanz">Konstanz</button><button data-v="ziel">Zieltempo</button></div></div>
+    <div class="fld" style="margin-bottom:8px">Lateralgeschwindigkeit bewerten<div class="seg" id="sLat"><button data-v="konstanz">Konstanz</button><button data-v="ziel">Zieltempo</button></div></div>
     <div class="sgrid">${num("latSpread", "Konstanz: Score 0 bei Abweichung", 0.05, "Anteil")}${num("latTarget", "Zieltempo", 0.1, "m/s")}</div>
     <div class="sgrid">${num("zoneEdge", "Eckschuss ab", 0.05, "Anteil halbe Torbreite")}${num("spdTarget", "Tempo für Score 100", 1, "km/h")}</div>
     <div class="sec">Erkennung</div>
@@ -2168,13 +2552,16 @@ function openSettings() {
     <div class="sec">Clips</div>
     <div class="sgrid">${num("clipBefore", "Vor dem Schuss", 0.1, "echte s")}${num("clipAfter", "Nach dem Schuss", 0.1, "echte s")}</div>
     <div class="sec">Video</div>
-    <div class="sgrid"><label class="fld">Genaue Nachmessung<select data-k="refine"><option value="1" ${SET.refine ? "selected" : ""}>An: jeder Schuss Bild für Bild (empfohlen)</option><option value="0" ${SET.refine ? "" : "selected"}>Aus: schneller, ungenauer</option></select></label>
+    <div class="sgrid"><label class="fld">Genaue Nachmessung<select data-k="refine"><option value="1" ${SET.refine ? "selected" : ""}>An (empfohlen)</option><option value="0" ${SET.refine ? "" : "selected"}>Aus (schneller)</option></select></label>
       <label class="fld">Analyse-Auflösung<select data-k="procRes">${[480, 640, 960, 1280].map(v => `<option ${SET.procRes == v ? "selected" : ""} value="${v}">${v} px${v === 640 ? " (Standard)" : v >= 960 ? " (genauer, langsamer)" : " (schnell)"}</option>`).join("")}</select></label>
       <label class="fld">Suchtempo<select data-k="scanSpeed">${[[1, "Gründlich (1×)"], [1.5, "Standard (1,5×)"], [2, "Schnell (2×)"]].map(([v, l]) => `<option ${SET.scanSpeed == v ? "selected" : ""} value="${v}">${l}</option>`).join("")}</select></label>
       <label class="fld">Such-Auflösung<select data-k="scanRes">${[400, 560, 720].map(v => `<option ${SET.scanRes == v ? "selected" : ""} value="${v}">${v} px${v === 560 ? " (Standard)" : ""}</option>`).join("")}</select></label></div>
     <div style="height:14px"></div>
     <div class="row"><button class="btn ghost" id="sReset">Standard</button><span class="grow"></span><button class="btn pri" id="sOk">Fertig</button></div>`;
   $("shSet").classList.add("on");
+  (async () => { const el = $("sStore"); if (!el) return; const ks = await VDB.keys(); let u = ""; try { const e = await navigator.storage.estimate(); u = " · belegt " + f1((e.usage || 0) / 1e9) + " GB von " + f1((e.quota || 0) / 1e9) + " GB"; } catch (e) {}
+    el.innerHTML = `${ks.length} Video${ks.length === 1 ? "" : "s"} in der App${u} ${ks.length ? '<button class="btn sm ghost" id="sVidDel" style="margin-left:6px">Videos löschen</button>' : ""}`;
+    const b = $("sVidDel"); if (b) b.onclick = async () => { if (!confirm("Alle gespeicherten Videos löschen? Die Auswertungen bleiben erhalten.")) return; for (const k of await VDB.keys()) await VDB.del(k); for (const x of await DB.all()) if (x.vidKey) { delete x.vidKey; await DB.put(x); } if (S) delete S.vidKey; openSettings(); }; })();
   In.querySelectorAll("[data-k]").forEach(inp => inp.onchange = () => { const v = parseFloat(String(inp.value).replace(",", ".")); if (fin(v)) { SET[inp.dataset.k] = v; saveSet(); } });
   const lb = In.querySelectorAll("#sLat button"); const ul = () => lb.forEach(b => b.classList.toggle("on", b.dataset.v === SET.latMode)); ul();
   lb.forEach(b => b.onclick = () => { SET.latMode = b.dataset.v; saveSet(); ul(); });
@@ -2183,6 +2570,12 @@ function openSettings() {
 }
 function closeSettings() { $("shSet").classList.remove("on"); if (S && S.track && $("sRes").classList.contains("on")) { recompute(); renderRes(); saveS(); } else if (S && S.track && $("sShot").classList.contains("on")) { recompute(); renderShotBody(); } }
 $("shSet").onclick = e => { if (e.target.id === "shSet") closeSettings(); };
+
+/* Kein Zoomen (Pinch / Doppeltipp) und kein Markieren – fühlt sich an wie eine App */
+["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener("touchmove", e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
+document.addEventListener("contextmenu", e => { if (!e.target.closest("input,textarea")) e.preventDefault(); });
 
 /* Start */
 try { if (window.self !== window.top) document.documentElement.classList.add("inframe"); } catch (e) { document.documentElement.classList.add("inframe"); }
