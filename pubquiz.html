@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pub-Quiz</title>
+<meta name="claude:search" content="Ein Pub-Quiz für drei Teams mit 25 Fragen aus zehn Kategorien wie Sport, Film, Musik, Weltall und Geschichte, dazu Schätzfragen. Die Spielleitung zeigt Frage und Antworten A bis D, löst auf und vergibt Punkte, die Punktetafel zählt automatisch mit. Weinroter Kneipen-Look mit gelben Akzenten, ähnlich einer Quizshow.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#5a1222,#2a0810);--card:light-dark(#fff8ee,#3d0d18);--ink:light-dark(#2a0810,#fbeee2);--on:#fbeee2;--acc:#ffd23f;--mut:light-dark(#8a5a62,#c9a2a8);--ok:#ffd23f;--line:light-dark(#ecd9c8,#5c1a28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.q{font-family:"Alfa Slab One",Georgia,serif;font-weight:400;line-height:1.08}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;padding-top:8px}
+header h1{font-size:clamp(32px,7vw,48px);margin:0;color:var(--acc)}
+header p{margin:0;color:#e9c9ce;font-size:14px}
+#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.team{background:rgba(0,0,0,.22);border-radius:14px;padding:10px 12px}
+.team input{width:100%;background:transparent;border:0;border-bottom:1px dashed rgba(255,255,255,.35);color:var(--on);font-size:16px;padding:2px 0}
+.team b{display:block;font:400 clamp(30px,7vw,44px)/1.1 "Alfa Slab One",serif;color:var(--acc)}
+.team.lead{box-shadow:inset 0 0 0 2px var(--acc)}
+</style>
+<div class="wrap">
+<header>
+  <div><h1>Pub-Quiz</h1><p>25 Fragen · 10 Kategorien · 5 Schätzfragen</p></div>
+  <p id="prog"></p>
+</header>
+<div id="board"></div>
+
+<style>
+#card{background:var(--card);color:var(--ink);border-radius:22px;padding:clamp(18px,4vw,32px);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.chip{background:var(--bg);color:var(--on);padding:4px 12px;border-radius:99px;font-size:14px;font-weight:500}
+.chip.hard,.chip.est{background:var(--acc);color:#2a0810}
+.q{font-size:clamp(24px,4.6vw,38px);margin:0 0 20px}
+#opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:560px){#opts{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;gap:12px;align-items:center;text-align:left;background:transparent;color:var(--ink);border:2px solid var(--line);padding:12px 14px;font-size:18px}
+.opt i{font-style:normal;font:400 20px "Alfa Slab One",serif;width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:9px;background:var(--line)}
+.opt.right{border-color:#2a0810;background:var(--acc);color:#2a0810}
+.opt.right i{background:#2a0810;color:var(--acc)}
+.opt.dim{opacity:.4}
+#info{margin:16px 0 0;padding:12px 14px;border-left:4px solid var(--acc);background:rgba(127,127,127,.1);border-radius:0 10px 10px 0}
+.est-in{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.est-in label{font-size:14px;color:var(--mut)}
+.est-in input{width:100%;font-size:18px;padding:10px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink)}
+.big{font:400 clamp(28px,6vw,44px)/1.1 "Alfa Slab One",serif;color:var(--bg)}
+:root[data-theme=dark] .big{color:var(--acc)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .big{color:var(--acc)}}
+#score{margin-top:18px;border-top:2px dashed var(--line);padding-top:16px}
+#score h3{margin:0 0 10px;font-size:16px}
+.tg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tg button{background:transparent;border:2px solid var(--line);color:var(--ink);font-weight:500;padding:8px}
+.tg button.on{background:var(--bg);border-color:var(--bg);color:var(--on)}
+.nav{display:flex;gap:10px;justify-content:space-between;margin-top:18px;flex-wrap:wrap}
+.btn{background:var(--acc);color:#2a0810;font-weight:700;padding:10px 22px;font-size:17px}
+.ghost{background:transparent;color:var(--on);border:2px solid rgba(255,255,255,.35);padding:10px 18px}
+.res{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.res li{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);font-size:18px}
+.res li:first-child{background:var(--acc);border-color:var(--acc);color:#2a0810;font-weight:700}
+</style>
+<main id="card" aria-live="polite"></main>
+<div class="nav">
+  <button class="ghost" id="back">← Zurück</button>
+  <button class="ghost" id="reset">Neues Spiel</button>
+  <button class="btn" id="next">Weiter →</button>
+</div>
+
+<style>
+#rules{margin:28px 0 12px;color:#f0dade}
+#rules h2{font-size:24px;color:var(--acc);margin:0 0 8px}
+#rules ul{margin:0;padding-left:20px}
+</style>
+<section id="rules">
+  <h2>So wird gespielt</h2>
+  <ul>
+    <li>Die Spielleitung liest vor, jedes Team schreibt seine Antwort auf einen Zettel.</li>
+    <li>Normale Frage: 1 Punkt. <b>Schwere Frage: 2 Punkte.</b></li>
+    <li>Schätzfrage: Wer am nächsten dran ist, bekommt 3 Punkte, Platz zwei 1 Punkt. Bei Gleichstand bekommen beide die Punkte. Ein exakter Treffer gibt 2 Bonuspunkte.</li>
+    <li>Auf „Auflösen“ tippen, dann die richtigen Teams antippen bzw. die Schätzungen eintragen. Die Tafel rechnet mit.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+{
+const Q=[
+{c:"Weltall",q:"Welcher Planet ist der größte in unserem Sonnensystem?",o:["Saturn","Jupiter","Neptun","Uranus"],a:1,i:"In den Jupiter würde die Erde rund 1.300-mal hineinpassen."},
+{c:"Film & Serien",q:"Wer spielte Jack Dawson in „Titanic“ (1997)?",o:["Brad Pitt","Matt Damon","Leonardo DiCaprio","Johnny Depp"],a:2,i:"Der Film gewann elf Oscars, so viele wie bis dahin nur „Ben Hur“."},
+{c:"Sport",q:"Wie viele Spieler stehen beim Hallenvolleyball pro Team auf dem Feld?",o:["5","6","7","8"],a:1,i:"Beim Beachvolleyball sind es nur zwei."},
+{c:"Schätzfrage",e:1,q:"Wie hoch ist der Eiffelturm in Metern (mit Antennen)?",n:330,u:"m",i:"Seit 2022 misst er durch eine neue Antenne 330 m. Ohne Antennen sind es rund 300 m."},
+{c:"Essen & Trinken",q:"Aus welcher Pflanze wird Tequila hergestellt?",o:["Kaktus","Zuckerrohr","Agave","Mais"],a:2,i:"Echter Tequila stammt aus der Blauen Agave, nicht aus einem Kaktus."},
+{c:"Geografie",q:"Was ist die Hauptstadt von Australien?",o:["Sydney","Melbourne","Canberra","Perth"],a:2,i:"Canberra wurde als Kompromiss zwischen Sydney und Melbourne gebaut."},
+{c:"Musik",q:"Aus welchem Land kommt die Band ABBA?",o:["Norwegen","Dänemark","Schweden","Finnland"],a:2,i:"ABBA gewann 1974 den Eurovision Song Contest mit „Waterloo“."},
+{c:"Natur & Wissenschaft",q:"Wie viele Herzen hat ein Oktopus?",o:["1","2","3","4"],a:2,i:"Zwei pumpen Blut durch die Kiemen, eins durch den restlichen Körper."},
+{c:"Schätzfrage",e:1,q:"Wie viele Knochen hat ein erwachsener Mensch?",n:206,u:"Knochen",i:"Babys haben über 300. Viele davon wachsen später zusammen."},
+{c:"Geschichte",q:"In welchem Jahr fiel die Berliner Mauer?",o:["1987","1989","1990","1991"],a:1,i:"Am 9. November 1989. Die Wiedervereinigung folgte am 3. Oktober 1990."},
+{c:"Technik & Games",q:"Wofür steht die Abkürzung „WWW“?",o:["World Wide Web","Wireless World Web","World Web Window","Wide World Wire"],a:0,i:"Erfunden hat es Tim Berners-Lee 1989 am CERN."},
+{c:"Allgemeinwissen",q:"Wie viele Minuten hat ein Tag?",o:["1.240","1.360","1.440","1.600"],a:2,i:"24 × 60 = 1.440."},
+{c:"Film & Serien",h:1,q:"Welcher Film gewann als erster nicht-englischsprachiger Film den Oscar als „Bester Film“?",o:["Das Leben ist schön","Roma","Parasite","Im Westen nichts Neues"],a:2,i:"Der südkoreanische Film „Parasite“ von Bong Joon-ho gewann 2020."},
+{c:"Schätzfrage",e:1,q:"In welchem Jahr wurde Coca-Cola erfunden?",n:1886,u:"",i:"1886 in Atlanta, vom Apotheker John Pemberton."},
+{c:"Sport",h:1,q:"Über welche Distanz wird der olympische Hindernislauf (Steeplechase) gelaufen?",o:["1.500 m","2.000 m","3.000 m","5.000 m"],a:2,i:"Pro Runde gibt es Hürden und einen Wassergraben."},
+{c:"Weltall",h:1,q:"Auf welchem Planeten dauert ein Tag länger als ein Jahr?",o:["Merkur","Venus","Mars","Neptun"],a:1,i:"Eine Drehung der Venus dauert 243 Erdtage, eine Runde um die Sonne nur 225."},
+{c:"Geografie",h:1,q:"In welchem Land liegt die Stadt Timbuktu?",o:["Niger","Mali","Marokko","Sudan"],a:1,i:"Timbuktu war im Mittelalter ein berühmtes Zentrum für Handel und Gelehrte."},
+{c:"Musik",h:1,q:"Wie hieß Freddie Mercury mit bürgerlichem Namen?",o:["Frederick Mercer","Farrokh Bulsara","Faruk Bulut","Frank Morrison"],a:1,i:"Er wurde 1946 auf Sansibar geboren."},
+{c:"Schätzfrage",e:1,q:"Wie weit ist der Mond durchschnittlich von der Erde entfernt (in km)?",n:384400,u:"km",i:"Rund 384.400 km. Licht braucht dafür etwa 1,3 Sekunden."},
+{c:"Essen & Trinken",h:1,q:"Aus welcher Blüte wird Safran gewonnen?",o:["Krokus","Ringelblume","Lilie","Tulpe"],a:0,i:"Es sind die Stempelfäden des Safran-Krokus, von Hand gepflückt."},
+{c:"Natur & Wissenschaft",h:1,q:"Welches Element macht nach Gewicht den größten Anteil des menschlichen Körpers aus?",o:["Kohlenstoff","Wasserstoff","Sauerstoff","Stickstoff"],a:2,i:"Etwa 65 % unseres Körpergewichts ist Sauerstoff, vor allem im Wasser."},
+{c:"Geschichte",h:1,q:"Wie lange dauerte der „Hundertjährige Krieg“ tatsächlich?",o:["99 Jahre","100 Jahre","116 Jahre","130 Jahre"],a:2,i:"Von 1337 bis 1453, zwischen England und Frankreich."},
+{c:"Technik & Games",h:1,q:"In welchem Jahr kam das erste iPhone auf den Markt?",o:["2005","2007","2008","2010"],a:1,i:"Vorgestellt im Januar 2007, verkauft ab Juni 2007 in den USA."},
+{c:"Allgemeinwissen",h:1,q:"Welcher Buchstabe kommt in deutschen Texten am häufigsten vor?",o:["A","E","N","I"],a:1,i:"E liegt mit großem Abstand vorne, dahinter folgt N."},
+{c:"Schätzfrage",e:1,q:"Finale: Wie viele Staaten sind Mitglied der Vereinten Nationen?",n:193,u:"Staaten",i:"193 Mitgliedstaaten. Dazu kommen zwei Beobachterstaaten: Vatikan und Palästina."}
+];
+const L="ABCD",$=id=>document.getElementById(id);
+let S={i:0,rev:{},aw:{},est:{},names:["Team 1","Team 2","Team 3"],done:0};
+try{const s=JSON.parse(localStorage.getItem("pubquiz1"));if(s)S=Object.assign(S,s)}catch(e){}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const fmt=n=>Number(n).toLocaleString("de-DE");
+function pts(k){const q=Q[k],a=S.aw[k]||[0,0,0];return q.e?a:a.map(x=>x?(q.h?2:1):0)}
+function totals(){const t=[0,0,0];Q.forEach((_,k)=>pts(k).forEach((p,j)=>t[j]+=p));return t}
+function save(){try{localStorage.setItem("pubquiz1",JSON.stringify(S))}catch(e){}}
+function board(){const t=totals(),m=Math.max(...t);
+ $("board").innerHTML=S.names.map((n,j)=>`<div class="team${m>0&&t[j]===m?" lead":""}"><input id="tn${j}" value="${esc(n)}" aria-label="Name Team ${j+1}"><b>${t[j]}</b></div>`).join("");
+ S.names.forEach((_,j)=>$("tn"+j).addEventListener("input",e=>{S.names[j]=e.target.value;save()}))}
+function estScore(k){const q=Q[k];
+ const raw=S.est[k]||["","",""],dist=raw.map((v,j)=>v===""||v==null?Infinity:Math.abs(Number(String(v).replace(/\./g,"").replace(",","."))-q.n));
+ const u=[...new Set(dist.filter(x=>x<Infinity))].sort((a,b)=>a-b),r=[0,0,0];
+ dist.forEach((x,j)=>{if(x===Infinity)return;if(x===u[0])r[j]=3;else if(x===u[1])r[j]=1;if(x===0)r[j]+=2});S.aw[k]=r}
+function draw(){board();const c=$("card");
+ if(S.done){const t=totals(),o=S.names.map((n,j)=>({n,p:t[j]})).sort((a,b)=>b.p-a.p);
+  c.innerHTML=`<div class="meta"><span class="chip est">Endstand</span></div><h2 class="q">${esc(o[0].n)} gewinnt das Quiz!</h2><ol class="res">${o.map(x=>`<li><span>${esc(x.n)}</span><span>${x.p} Punkte</span></li>`).join("")}</ol>`;
+  $("prog").textContent="Fertig";$("next").textContent="Nochmal ansehen";return}
+ const k=S.i,q=Q[k],rv=!!S.rev[k];$("prog").textContent=`Frage ${k+1} von ${Q.length}`;
+ $("next").textContent=k===Q.length-1?"Endstand →":"Weiter →";
+ let h=`<div class="meta"><span class="chip">${esc(q.c)}</span>${q.h?'<span class="chip hard">Schwer · 2 Punkte</span>':""}${q.e?'<span class="chip est">Schätzfrage · bis zu 5 Punkte</span>':""}</div><h2 class="q">${esc(q.q)}</h2>`;
+ if(q.e){const v=S.est[k]||["","",""];
+  h+=`<div class="est-in">${S.names.map((n,j)=>`<label>${esc(n)}<input id="e${j}" inputmode="decimal" value="${esc(v[j]??"")}" placeholder="Schätzung"></label>`).join("")}</div>`;
+  if(rv){const a=S.aw[k]||[0,0,0];h+=`<div id="info"><div class="big">${fmt(q.n)} ${esc(q.u)}</div>${esc(q.i)}<br><b>Punkte:</b> ${S.names.map((n,j)=>`${esc(n)} +${a[j]}`).join(" · ")}</div>`}
+  else h+=`<div class="nav" style="margin-top:14px"><button class="btn" id="rv">Auflösen</button></div>`}
+ else{h+=`<div id="opts">${q.o.map((o,j)=>`<button class="opt${rv?(j===q.a?" right":" dim"):""}"><i>${L[j]}</i><span>${esc(o)}</span></button>`).join("")}</div>`;
+  if(rv){const a=S.aw[k]||[0,0,0];h+=`<div id="info"><b>Richtig: ${L[q.a]}, ${esc(q.o[q.a])}.</b> ${esc(q.i)}</div><div id="score"><h3>Wer lag richtig? (${q.h?2:1} ${q.h?"Punkte":"Punkt"})</h3><div class="tg">${S.names.map((n,j)=>`<button data-t="${j}" class="${a[j]?"on":""}" aria-pressed="${!!a[j]}">${esc(n)}</button>`).join("")}</div></div>`}
+  else h+=`<div class="nav" style="margin-top:14px"><button class="btn" id="rv">Auflösen</button></div>`}
+ c.innerHTML=h;
+ if($("rv"))$("rv").onclick=()=>{if(q.e){S.est[k]=[0,1,2].map(j=>$("e"+j).value);estScore(k)}S.rev[k]=1;save();draw()};
+ if(q.e)[0,1,2].forEach(j=>{const el=$("e"+j);if(el)el.oninput=()=>{(S.est[k]=S.est[k]||["","",""])[j]=el.value;if(S.rev[k])estScore(k);save();if(S.rev[k])draw()}});
+ c.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const a=S.aw[k]=S.aw[k]||[0,0,0],j=+b.dataset.t;a[j]=a[j]?0:1;save();draw()})}
+$("next").onclick=()=>{if(S.done){S.done=0;S.i=0}else if(S.i<Q.length-1)S.i++;else S.done=1;save();draw();scrollTo({top:0,behavior:"smooth"})};
+$("back").onclick=()=>{if(S.done)S.done=0;else if(S.i>0)S.i--;save();draw()};
+let armed=0;$("reset").onclick=e=>{if(!armed){armed=1;e.target.textContent="Wirklich? Nochmal tippen";setTimeout(()=>{armed=0;e.target.textContent="Neues Spiel"},3000);return}
+ armed=0;e.target.textContent="Neues Spiel";S={i:0,rev:{},aw:{},est:{},names:S.names,done:0};save();draw()};
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;if(e.key==="ArrowRight")$("next").click();if(e.key==="ArrowLeft")$("back").click()});
+const h=window.claude?.hot;h?.snapshot?.(()=>S);
+const start=d=>{if(d&&d.names)S=Object.assign(S,d);draw()};
+h?.ready?h.ready(start):start(h?.data);
+}
+</script>
+</body>
+</html>
