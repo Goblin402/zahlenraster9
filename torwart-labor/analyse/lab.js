@@ -393,12 +393,13 @@ async function exportAll(){ const all=(await DB.all('sessions')).sort((a,b)=>a.u
 
 /* ---------------- Oberflaeche ---------------- */
 const css=`
-#labTop{display:flex;align-items:center;gap:8px;padding:2px 2px 10px 44px}
+#labTop{display:flex;align-items:center;gap:6px;padding:2px 0 10px 36px;max-width:100%;box-sizing:border-box}
 #labTop .lt{font-weight:800;font-size:15px;letter-spacing:.2px;white-space:nowrap}
 #labTop .ld{font-size:12px;color:var(--tx3,#8b95a1);padding:3px 8px;border-radius:99px;background:#ffffff10}
 #labTop .sp{flex:1}
+@media(max-width:420px){#labTop .lt{font-size:0}#labRec{margin-right:0}}
 #labTop .lc{font-variant-numeric:tabular-nums;font-size:12px;color:var(--tx2,#c4ccd4);margin-right:2px;white-space:nowrap;text-align:right;line-height:1.25}
-#labTop button{height:34px;padding:0 11px;flex:0 0 auto;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff12;color:inherit;font-weight:700;font-size:13px}
+#labTop button{height:34px;padding:0 9px;flex:0 0 auto;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff12;color:inherit;font-weight:700;font-size:13px}
 #labTop button.end{background:#ff5d5d22;border-color:#ff5d5d55;color:#ffb3b3}
 #labRec{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 8px #ff4d4d;margin-right:6px;animation:labPulse 1.6s infinite}
 @keyframes labPulse{50%{opacity:.35}}
