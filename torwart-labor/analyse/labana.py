@@ -43,6 +43,7 @@ class Session:
         if G.get('real'):                      # echte Masse: Statistik ueber den Bereich, in den der Ball passt
             G.setdefault('postL', G['GL']); G.setdefault('postR', G['GR'])
             G['GL'], G['GR'] = G['aimL'], G['aimR']; G['goalW'] = G['GR'] - G['GL']
+        self.side_acc = self.set['speeds'].get('sideAcc')
         self.side_px = self.set['speeds']['sidePx']
         self.shot_px = self.set['speeds']['shotPx']
         self._pause_mask()
@@ -85,7 +86,11 @@ class Session:
     def times(self, x, x0, t_tap):
         """Zeitpunkte, zu denen der Ball die Zweierreihe bzw. die Torlinie erreicht (wie im Spiel)."""
         G = self.G
-        ts = abs(x - x0) / self.side_px
+        d = abs(x - x0)
+        ts = d / self.side_px
+        if self.side_acc:
+            a, v = self.side_acc, self.side_px
+            ts = math.sqrt(2 * d / a) if d < v * v / (2 * a) else v / a + (d - v * v / (2 * a)) / v
         fr = 1 / 60
         t_def = t_tap + fr + ts + (G['yBar'] - G['yDef']) / self.shot_px + fr
         t_gk = t_tap + fr + ts + (G['yBar'] - G['yGoalie']) / self.shot_px + fr
@@ -122,6 +127,7 @@ class Session:
         out = np.array([None] * n, dtype=object)
         defc = np.zeros(n, bool)
         sp, shp = self.side_px, self.shot_px
+        el = 0.0
         while k < len(self.t) and (phase < 2).any():
             dt = min(0.05, self.t[k] - self.t[k - 1]) if k > 0 else 1 / 60
             g = self.g[k]
@@ -129,7 +135,7 @@ class Session:
             sl = phase == 0
             if sl.any():
                 d = xs[sl] - bx[sl]
-                step = sp * dt
+                step = (min(sp, self.side_acc * (el + dt / 2)) if self.side_acc else sp) * dt
                 bx[sl] = np.where(np.abs(d) <= step, xs[sl], bx[sl] + np.sign(d) * step)
                 done = sl.copy()
                 done[sl] = bx[sl] == xs[sl]
@@ -137,6 +143,7 @@ class Session:
                 fresh = done
             else:
                 fresh = np.zeros(n, bool)
+            el += dt
             sh = (phase == 1) & ~fresh
             if sh.any():
                 by[sh] -= shp * dt

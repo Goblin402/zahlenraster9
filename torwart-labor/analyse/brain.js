@@ -33,13 +33,13 @@ window.__mkBrain=function(PRIOR){
   const haz=(m,t)=>{ const k=Math.min(HN-1,Math.max(0,Math.floor(t/HB))); let s=0; for(let i=k;i<HN;i++) s+=m.h[i]; return Math.min(.95,(m.h[k]+.3)/(s+.3*(HN-k))/HB); };
   /* Halteerwartung einer geplanten Bewegung. posG/posR(dt): Lage in dt Sekunden; t0: Zeit seit "Ball bereit" (negativ = Pause) */
   function score(m,ctx,x0,t0,horizon,posG,posR){
-    const sd=sidePx(), sh=shotPx(), tD=(yBar-yDef)/sh+1/30, tG=(yBar-yGoalie)/sh+1/30; let alive=1, num=0, den=0;
+    const sh=shotPx(), tD=(yBar-yDef)/sh+1/30, tG=(yBar-yGoalie)/sh+1/30; let alive=1, num=0, den=0;
     for(let dt=.05;dt<horizon;dt+=.1){ const t=t0+dt; if(t<.15) continue;
       const h=haz(m,t)*.1, w=alive*h; alive*=1-h;
       const g1=posG(dt-LAG), r1=posR(dt-LAG), g0=posG(dt-LAG-.15), r0=posR(dt-LAG-.15), op=[], gr=[];
       for(let i=0;i<NB;i++){ const x=xOf(i); op.push(free(x,g1,r1)); gr.push(op[i]-free(x,g0,r0)); }
       const p=probs(m,feats(ctx,t,op,gr)); let s=0;
-      for(let i=0;i<NB;i++){ const x=xOf(i), ts=Math.abs(x-x0)/sd;
+      for(let i=0;i<NB;i++){ const x=xOf(i), ts=__slideT(Math.abs(x-x0));
         if(Math.abs(act(posR(dt+ts+tD))-x)<defHalf||Math.abs(posG(dt+ts+tG)-x)<goalieHalf) s+=p[i]; }
       num+=w*s; den+=w; }
     return den>0?num/den:0;

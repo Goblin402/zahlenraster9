@@ -35,6 +35,7 @@ def real(s):
     r("rdTo=(Math.random()<0.24)?((Math.random()<0.5)?GL:GR):(GL+Math.random()*goalW);", "rdTo=(Math.random()<0.24)?((Math.random()<0.5?GMIN:GMAX)+(Math.random()+Math.random()-1)*10*UMM):(GMIN+Math.random()*(GMAX-GMIN));")
     r("const atCorner=(goalieX<GL+4||goalieX>GR-4);", "const atCorner=(goalieX<GMIN+11||goalieX>GMAX-11);")
     r("const Gt=GL+Math.random()*goalW; rrTo=(Math.random()<0.5)?Gt:Gt-S;\n        rrDur=Math.max(0.32,", "const Gt=GMIN+Math.random()*(GMAX-GMIN)+(Math.random()+Math.random()-1)*10*UMM; rrTo=(Math.random()<0.5)?Gt:Gt-S;\n        rrDur=Math.max(0.32, 2*Math.abs(rrTo-rrFrom)/VPEAK,")
+    r("const tempoPx=()=>pxl(tempoLvl,90,233), sidePx=()=>", "let tempoPx=()=>pxl(tempoLvl,90,233), sidePx=()=>")   # Balltempo umschaltbar
     # keine Spruenge
     r("rrT=0; rrDur=0.45; rodHold=0; }\n      const dir=(adx>=goalieX)?1:-1; rodX+=dir*(stackMin-Math.abs(adx-goalieX));   // sanfte Trennung, alle Modi\n      stackTime=0.15;",
       "rrT=0; rrDur=Math.max(0.45,2*Math.abs(rrTo-rrFrom)/VPEAK); rodHold=0; }\n      stackTime=-0.45;")

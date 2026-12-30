@@ -142,6 +142,8 @@ def chart_learning(A):
 def setup_txt(ss):
     d = {'learn': 'Lernender Torwart', 'rhythm': 'Rhythmus-Duell'}; p = {.1: 'Auflage ganz links', .3: 'Auflage links ¾', .7: 'Auflage rechts ¾', .9: 'Auflage ganz rechts'}
     a = sorted({d[s.meta['defense']] for s in ss if s.meta.get('defense') in d} | {p[s.meta['startpos']] for s in ss if s.meta.get('startpos') in p})
+    if any((s.set.get('speeds') or {}).get('real') for s in ss):
+        a.append('Echtes Balltempo')
     return ' · '.join(a) + ' · ' if a else ''
 
 
