@@ -7787,10 +7787,9 @@ const lsSet=(k,v)=>{ try{ localStorage.setItem('trhy_'+k,JSON.stringify(v)); }ca
 
 /* ---------------- Perspektiven ---------------- */
 const VIEWS={
-  B:{ name:'Seite (Torwart-Platz)', pos:[-1.25,1.05,-0.30], look:[0.05,-0.20,-0.30], fov:62 },
-  A:{ name:'Hinter dem Tor',       pos:[0,1.18,-1.08],     look:[0,-0.62,-0.12],    fov:50 }
+  B:{ name:'Seite (Torwart-Platz)', pos:[-1.25,1.05,-0.30], look:[0.05,-0.20,-0.30], fov:62 }
 };
-let VIEW=lsGet('view','B');
+const VIEW='B';                         // fest: Seitenansicht vom Torwart-Platz
 
 /* ---------------- Zustand ---------------- */
 const ST={ mode:'free', rec:null, play:null, cur:null, tg:CX-30, td:CX+40-S, lastT:0, countdown:0 };
@@ -7866,7 +7865,7 @@ function ui(){
   document.body.classList.add('ed');
   const d=document.createElement('div'); d.id='ed';
   d.innerHTML=`<div id="edTop"><span class="t">Rhythmus-Editor</span><span class="sp"></span>
-      <button class="eb" id="edView">Ansicht</button><button class="eb" id="edList">Rhythmen</button></div>
+      <button class="eb" id="edList">Rhythmen</button></div>
     <div class="pad" id="padG"><div class="pl">Torwart</div><div class="tr"></div><div class="kn"></div></div>
     <div class="pad" id="padD"><div class="pl">Zweierreihe</div><div class="tr"></div><div class="kn"></div></div>
     <div id="edCount"></div>
@@ -7875,12 +7874,11 @@ function ui(){
   document.body.appendChild(d);
   const s1=document.createElement('div'); s1.className='sheet'; s1.id='shList'; document.body.appendChild(s1);
   const s2=document.createElement('div'); s2.className='sheet'; s2.id='shBot'; document.body.appendChild(s2);
-  const s3=document.createElement('div'); s3.className='sheet'; s3.id='shView'; document.body.appendChild(s3);
   const to=document.createElement('div'); to.id='edToast'; document.body.appendChild(to);
   $('edRec').onclick=()=>{ if(ST.mode==='rec'||ST.mode==='count') stopRec(); else startCountdown(); };
   $('edPlay').onclick=()=>{ if(ST.mode==='play') stopPlay(); else startPlay(ST.cur); };
   $('edMore').onclick=()=>openBot(ST.cur);
-  $('edList').onclick=openList; $('edView').onclick=openView;
+  $('edList').onclick=openList;
   bindPad('padG','g'); bindPad('padD','d');
   // Tippen ausserhalb schliesst Blaetter
   document.addEventListener('pointerdown',e=>{ document.querySelectorAll('.sheet.on').forEach(sh=>{ if(!sh.contains(e.target) && !e.target.closest('#edTop')) sh.classList.remove('on'); }); },true);
@@ -7937,12 +7935,13 @@ function syncPads(){
   }
 }
 function bindPad(id,k){
-  const p=$(id); let pid=null;
-  const upd=e=>{ const b=p.getBoundingClientRect(), r=padRect(p);
-    let f=PADS.vertical?1-((e.clientY-b.top-r.a)/r.len):((e.clientX-b.left-r.a)/r.len);
-    const v=fracToVal(k,f); if(k==='g') ST.tg=v; else ST.td=v; };
-  p.addEventListener('pointerdown',e=>{ if(ST.mode==='play') return; pid=e.pointerId; try{ p.setPointerCapture(pid); }catch(_){} p.classList.add('act'); upd(e); e.preventDefault(); });
-  p.addEventListener('pointermove',e=>{ if(e.pointerId!==pid) return; upd(e); e.preventDefault(); });
+  /* Schieben wie an einer echten Stange: nur die Fingerbewegung zaehlt, nicht wo man aufsetzt. Tippen macht nichts. */
+  const p=$(id); let pid=null, last=0;
+  const pos=e=>PADS.vertical?-e.clientY:e.clientX;
+  p.addEventListener('pointerdown',e=>{ if(ST.mode==='play'||pid!==null) return; pid=e.pointerId; last=pos(e); try{ p.setPointerCapture(pid); }catch(_){} p.classList.add('act'); e.preventDefault(); });
+  p.addEventListener('pointermove',e=>{ if(e.pointerId!==pid) return; const c=pos(e), df=(c-last)/padRect(p).len; last=c;
+    // am Anschlag nicht "aufstauen": beim Zurueckschieben reagiert die Stange sofort
+    const v=fracToVal(k,clamp(valToFrac(k,k==='g'?ST.tg:ST.td)+df,0,1)); if(k==='g') ST.tg=v; else ST.td=v; e.preventDefault(); });
   const end=e=>{ if(e.pointerId!==pid) return; pid=null; p.classList.remove('act'); };
   p.addEventListener('pointerup',end); p.addEventListener('pointercancel',end);
 }
@@ -8058,13 +8057,6 @@ function openList(){
   $('edImpGo').onclick=()=>{ try{ const r=decodeRh($('edImp').value); saveRh(r); ST.cur=r; $('edPlay').disabled=false; $('edMore').disabled=false; toast('„'+r.name+'“ übernommen'); sh.classList.remove('on'); startPlay(r); }
     catch(_){ toast('Code nicht erkannt'); } };
 }
-function openView(){
-  const sh=$('shView');
-  sh.innerHTML=`<h2>Ansicht</h2><div class="seg2"><button data-v="B">Seite<br><small>wo du als Torwart stehst</small></button><button data-v="A">Hinter dem Tor<br><small>Puppen fahren links/rechts</small></button></div>
-    <p style="margin-top:12px">Die Steuerfelder passen sich der Ansicht an: Die Puppe bewegt sich immer in die Richtung, in die du den Daumen schiebst.</p>`;
-  sh.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on',b.dataset.v===VIEW); b.onclick=()=>{ VIEW=b.dataset.v; lsSet('view',VIEW); fit(); openView(); }; });
-  sh.classList.add('on');
-}
 
 /* ---------------- Bot-Test: wo ist dein Rhythmus verwundbar? ---------------- */
 function rhSampler(rh){
@@ -8145,7 +8137,7 @@ try{ showScreen('game'); }catch(_){}
 fit();
 window.addEventListener('resize',()=>setTimeout(fit,60));
 requestAnimationFrame(frame);
-window.__ed={ ST, encodeRh, decodeRh, analyzeRh, listRh, saveRh, fit, startPlay, VIEWS, setView:v=>{ VIEW=v; fit(); } };
+window.__ed={ ST, encodeRh, decodeRh, analyzeRh, listRh, saveRh, fit, startPlay, VIEWS };
 })();
 
 </script>
