@@ -7775,7 +7775,7 @@ showScreen('home');
 const VZ=(function(){
 'use strict';
 const T=THREE, BR=17.5, HALF=340, ZG=4, ZD=150, ZS=300, ZT=-26,                                    // ZT: Torlinie liegt ~30 mm hinter der Torwartstange (Video)
-  KG=-25*Math.PI/180, FZ=66.5*Math.tan(KG);                                             // Neigung (Colin): Torwart Fuesse nach vorne zum Feld, Zweierreihe Fuesse nach hinten zum Tor; FZ = Versatz des Fusses auf Ballhoehe
+  KG=-25*Math.PI/180, FZ=66.5*Math.tan(KG), KD=-9*Math.PI/180, FD=66.5*Math.tan(KD);                                             // Neigung (Colin): Torwart Fuesse nach vorne zum Feld, Zweierreihe Fuesse nach hinten zum Tor; FZ = Versatz des Fusses auf Ballhoehe
 let PIN=.995, ZPIN=234.7;                                            // Klemmen: hintere Fussecke drueckt 2,4 mm hinter der Mitte oben auf den Ball
 const mmx=fx=>(fx-CX)/UMM;
 const V={ el:0, T:0, phase:'idle', sx:0, ang:PIN, sgn:1, tHit:9, hitX:0, sim:null, last:0, prev:{g:0,d:0}, vg:0, vd:0, view:'normal', zb:234.7, hit:.557 };
@@ -7830,7 +7830,7 @@ function build(){
   const st=steel(); [ZG,ZD,ZS].forEach(z=>{ add(new T.CylinderGeometry(8,8,960,22),st,0,84,z).rotation.z=Math.PI/2; });
   const G=[0x4fb93c,0x3c9a2c], B=[0x2b3037,0x15181c];
   men.g=[man(...G)]; men.d=[man(...G),man(...G)]; men.s=[man(...B),man(...B),man(...B)];
-  men.g[0].position.z=ZG; men.g[0].rotation.x=KG; men.d.forEach(m=>{ m.position.z=ZD; m.rotation.x=-KG; }); men.s.forEach(m=>m.position.z=ZS);
+  men.g[0].position.z=ZG; men.g[0].rotation.x=KG; men.d.forEach(m=>{ m.position.z=ZD; m.rotation.x=-KD; }); men.s.forEach(m=>m.position.z=ZS);
   bufs=[[buffer(-1),'g',-234.5,ZG],[buffer(1),'g',234.5,ZG],[buffer(),'d',-25,ZD],[buffer(),'d',257,ZD],[buffer(),'s',-208,ZS],[buffer(),'s',208,ZS]]; bufs.forEach(b=>b[0].position.z=b[3]);
   ballM=new T.Mesh(new T.SphereGeometry(BR,36,26),mat(0xf6f1e8,{roughness:.42})); ballM.castShadow=true; S.add(ballM);
   bahn=new T.Mesh(new T.CylinderGeometry(1.7,1.7,1,10,1,true),new T.MeshBasicMaterial({color:0xffd83a,transparent:true,opacity:0,depthWrite:false})); bahn.visible=false; bahn.renderOrder=4; S.add(bahn);
@@ -7853,13 +7853,13 @@ function start(kind,x,man_,mvx){                                   // kind: tor 
   const refl=(nx,nz,e)=>{ const vn=s.vx*nx+s.vz*nz; if(vn<0){ s.vx-=(1+e)*vn*nx; s.vz-=(1+e)*vn*nz; } };
   if(kind==='tor'){ s.z=6; s.x=Math.max(-85,Math.min(85,x)); s.vx+=(s.x-x)*25; }
   else if(kind==='pfosten'){ const px=x<0?-102.5:102.5, nx=Math.max(-1,Math.min(1,(x-px)/BR)); s.z=ZT+Math.sqrt(Math.max(0,1-nx*nx))*BR+2; refl(nx,Math.sqrt(Math.max(.05,1-nx*nx)),.3); s.vz=Math.max(s.vz,.12*v); const w=rnd(500,1500)/Math.hypot(s.vx,s.vz); s.vx*=w; s.vz*=w; }
-  else { const z0=man_==='g'?ZG-FZ:ZD+FZ, px=mvx.x, dx=x-px, ax=Math.max(-11,Math.min(11,dx)), ox=dx-ax, nz=Math.sqrt(Math.max(.02,1-(ox/BR)*(ox/BR)));
+  else { const z0=man_==='g'?ZG-FZ:ZD+FD, px=mvx.x, dx=x-px, ax=Math.max(-11,Math.min(11,dx)), ox=dx-ax, nz=Math.sqrt(Math.max(.02,1-(ox/BR)*(ox/BR)));
     s.z=z0+7+nz*BR;
     // Figur schluckt fast alles: seitlich tropfen, langsam oder zuegig zurueck zur Dreierreihe (je weiter aussen getroffen, desto eher seitlich)
     const u=ox/BR, q=Math.random(), pS=.30+.45*Math.abs(u), dir=Math.abs(u)>.15?Math.sign(u):Math.abs(mvx.v)>150?Math.sign(mvx.v):(Math.random()<.5?-1:1);
     if(q<pS){ s.kind='seite'; s.vx=dir*rnd(160,560); s.vz=rnd(40,230); }
     else if(q<pS+(1-pS)*.4){ s.kind='zuegig'; s.vz=rnd(950,1500); s.vx=u*rnd(200,600)+rnd(-170,170); }
-    else { s.kind='langsam'; s.vz=man_==='g'?rnd(600,880):rnd(480,740); s.vx=u*250+rnd(-120,120); }
+    else { s.kind='langsam'; s.vz=man_==='g'?rnd(600,880):rnd(450,700); s.vx=u*250+rnd(-120,120); }
     s.vx+=cl(mvx.v,-600,600)*.18; }
   V.sim=s; }
 const N1=[0,-Math.sin(.3),Math.cos(.3)], N2=(()=>{ const a=[.12,.98,-.16], l=Math.hypot(...a); return a.map(q=>q/l); })();
@@ -7874,7 +7874,7 @@ function step(s,h){
   if(Math.abs(s.x)>HALF-BR){ s.x=Math.sign(s.x)*(HALF-BR); s.vx*=-.62; } if(s.z<BR+ZT){ s.z=BR+ZT; s.vz=Math.abs(s.vz)*.6; } if(s.z>1100){ s.vz=s.vx=0; }
   const box=(px,pz,mv,e)=>{ const cx=Math.max(px-11,Math.min(px+11,s.x)), cz=Math.max(pz-7,Math.min(pz+7,s.z)); let nx=s.x-cx, nz=s.z-cz, d=Math.hypot(nx,nz); if(d>=BR) return;
     if(d<.01){ nx=0; nz=1; d=1; } nx/=d; nz/=d; s.x=cx+nx*BR; s.z=cz+nz*BR; const vn=(s.vx-mv)*nx+s.vz*nz; if(vn<0){ s.vx-=e*vn*nx; s.vz-=e*vn*nz; } };
-  box(men.g[0].position.x,ZG-FZ,cl(V.vg*.4,-350,350),1.2); men.d.forEach(q=>box(q.position.x,ZD+FZ,cl(V.vd*.4,-350,350),1.2));
+  box(men.g[0].position.x,ZG-FZ,cl(V.vg*.4,-350,350),1.2); men.d.forEach(q=>box(q.position.x,ZD+FD,cl(V.vd*.4,-350,350),1.2));
   if(Math.abs(((V.ang+Math.PI)%(2*Math.PI))-Math.PI)<.5) men.s.forEach(q=>box(q.position.x,ZS,0,1.06)); }
 
 /* ---------- Schuetze: klemmen, ziehen, eine Umdrehung ---------- */
