@@ -5,11 +5,12 @@
    ===================================================================== */
 const VZ=(function(){
 'use strict';
-const T=THREE, BR=17.5, HALF=340, ZG=4, ZD=150, ZS=300, PIN=.42, ZPIN=247;
+const T=THREE, BR=17.5, HALF=340, ZG=4, ZD=150, ZS=300;
+let PIN=.42, ZPIN=247;
 const mmx=fx=>(fx-CX)/UMM;
 const V={ el:0, T:0, phase:'idle', sx:0, ang:PIN, sgn:1, tHit:9, hitX:0, sim:null, last:0, prev:{g:0,d:0}, vg:0, vd:0, view:'schraeg' };
 const VIEWS={ schraeg:{p:[185,430,630],l:[14,14,112],h:39}, mitte:{p:[0,455,665],l:[0,12,112],h:39}, hoch:{p:[0,720,440],l:[0,0,140],h:41} };
-let S,cam,men={},bufs=[],ballM,glow;
+let S,cam,men={},bufs=[],ballM,glow,bahn;
 const mat=(c,o)=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.05},o||{}));
 const steel=()=>new T.MeshPhongMaterial({color:0xaeb5bd,specular:0xffffff,shininess:150});
 function add(geo,m,x,y,z,sh){ const e=new T.Mesh(geo,m); e.position.set(x,y,z); e.castShadow=sh!==0; e.receiveShadow=true; S.add(e); return e; }
@@ -62,20 +63,28 @@ function build(){
   men.g[0].position.z=ZG; men.d.forEach(m=>m.position.z=ZD); men.s.forEach(m=>m.position.z=ZS);
   bufs=[[buffer(-1),'g',-234.5,ZG],[buffer(1),'g',234.5,ZG],[buffer(),'d',-25,ZD],[buffer(),'d',257,ZD],[buffer(),'s',-208,ZS],[buffer(),'s',208,ZS]]; bufs.forEach(b=>b[0].position.z=b[3]);
   ballM=new T.Mesh(new T.SphereGeometry(BR,36,26),mat(0xf6f1e8,{roughness:.42})); ballM.castShadow=true; S.add(ballM);
+  bahn=new T.Mesh(new T.CylinderGeometry(1.7,1.7,1,10,1,true),new T.MeshBasicMaterial({color:0xffd83a,transparent:true,opacity:0,depthWrite:false})); bahn.visible=false; bahn.renderOrder=4; S.add(bahn);
   glow=new T.PointLight(0x7dff66,0,300); glow.position.set(0,70,-60); S.add(glow);
   m={ball:ballM}; updCam(); }
 function setCam(){ if(!cam) return; const v=VIEWS[V.view]||VIEWS.schraeg, as=cam.aspect; cam.position.set(...v.p); cam.lookAt(...v.l);
   cam.fov=2*Math.atan(Math.tan(v.h*Math.PI/360)/Math.min(as,1.25))*180/Math.PI; cam.updateProjectionMatrix(); }
 
 /* ---------- Ball nach dem Schuss ---------- */
+const rnd=(a,b)=>a+Math.random()*(b-a);
 function speed(){ return (typeof shotPx==='function'?shotPx():1150)>3000?8600:2100; }
 function start(kind,x,man_,mvx){                                   // kind: tor | parade | pfosten
   const v=speed(), s={x,y:BR,z:0,vx:(ball.shotTan||0)*v,vy:0,vz:-v,t:0,goal:kind==='tor'};
   const refl=(nx,nz,e)=>{ const vn=s.vx*nx+s.vz*nz; if(vn<0){ s.vx-=(1+e)*vn*nx; s.vz-=(1+e)*vn*nz; } };
   if(kind==='tor'){ s.z=6; s.x=Math.max(-85,Math.min(85,x)); s.vx+=(s.x-x)*25; }
-  else if(kind==='pfosten'){ const px=x<0?-102.5:102.5, nx=Math.max(-1,Math.min(1,(x-px)/BR)); s.z=Math.sqrt(Math.max(0,1-nx*nx))*BR+2; refl(nx,Math.sqrt(Math.max(.05,1-nx*nx)),.3); s.vx*=.6; s.vz=Math.max(s.vz,.12*v); }
+  else if(kind==='pfosten'){ const px=x<0?-102.5:102.5, nx=Math.max(-1,Math.min(1,(x-px)/BR)); s.z=Math.sqrt(Math.max(0,1-nx*nx))*BR+2; refl(nx,Math.sqrt(Math.max(.05,1-nx*nx)),.3); s.vz=Math.max(s.vz,.12*v); const w=rnd(500,1500)/Math.hypot(s.vx,s.vz); s.vx*=w; s.vz*=w; }
   else { const z0=man_==='g'?ZG:ZD, px=mvx.x, dx=x-px, ax=Math.max(-11,Math.min(11,dx)), ox=dx-ax, nz=Math.sqrt(Math.max(.02,1-(ox/BR)*(ox/BR)));
-    s.z=z0+7+nz*BR; refl(ox/BR,nz,.16); s.vx=s.vx*.55+mvx.v*.35; s.vz=Math.max(s.vz,.07*v); }
+    s.z=z0+7+nz*BR;
+    // Figur schluckt fast alles: seitlich tropfen, langsam oder zuegig zurueck zur Dreierreihe (je weiter aussen getroffen, desto eher seitlich)
+    const u=ox/BR, q=Math.random(), pS=.30+.45*Math.abs(u), dir=Math.abs(u)>.15?Math.sign(u):Math.abs(mvx.v)>150?Math.sign(mvx.v):(Math.random()<.5?-1:1);
+    if(q<pS){ s.kind='seite'; s.vx=dir*rnd(160,560); s.vz=rnd(40,230); }
+    else if(q<pS+(1-pS)*.4){ s.kind='zuegig'; s.vz=rnd(950,1500); s.vx=u*rnd(200,600)+rnd(-170,170); }
+    else { s.kind='langsam'; s.vz=man_==='g'?rnd(600,860):rnd(430,700); s.vx=u*250+rnd(-120,120); }
+    s.vx+=cl(mvx.v,-600,600)*.18; }
   V.sim=s; }
 const N1=[0,-Math.sin(.3),Math.cos(.3)], N2=(()=>{ const a=[-.12,.98,-.16], l=Math.hypot(...a); return a.map(q=>q/l); })();
 function plane(s,n,c,gap,e,fr){ const d=(s.x-c[0])*n[0]+(s.y-c[1])*n[1]+(s.z-c[2])*n[2]-gap; if(d>=0) return; s.x-=d*n[0]; s.y-=d*n[1]; s.z-=d*n[2];
@@ -85,12 +94,12 @@ function step(s,h){
   if(s.goal){ if(s.z<-8) s.vy-=9810*h; s.x+=s.vx*h; s.y+=s.vy*h; s.z+=s.vz*h;
     plane(s,N1,[0,20,-92.8],BR+2.5,.3,.97); plane(s,N2,[0,-60,-55],BR+2.5,.27,.995);
     if(s.z>-(BR+6)&&(s.vz>0)){ s.z=-(BR+6); s.vz*=-.35; } if(Math.abs(s.x)>85){ s.x=Math.sign(s.x)*85; s.vx*=-.35; } return; }
-  s.x+=s.vx*h; s.z+=s.vz*h; const v=Math.hypot(s.vx,s.vz); if(v>0){ const k=Math.max(0,v-(650+.55*v)*h)/v; s.vx*=k; s.vz*=k; }
+  s.x+=s.vx*h; s.z+=s.vz*h; const v=Math.hypot(s.vx,s.vz); if(v>0){ const k=Math.max(0,v-(750+.5*v)*h)/v; s.vx*=k; s.vz*=k; }
   if(Math.abs(s.x)>HALF-BR){ s.x=Math.sign(s.x)*(HALF-BR); s.vx*=-.62; } if(s.z<BR){ s.z=BR; s.vz=Math.abs(s.vz)*.6; } if(s.z>1100){ s.vz=s.vx=0; }
-  const box=(px,pz,mv)=>{ const cx=Math.max(px-11,Math.min(px+11,s.x)), cz=Math.max(pz-7,Math.min(pz+7,s.z)); let nx=s.x-cx, nz=s.z-cz, d=Math.hypot(nx,nz); if(d>=BR) return;
-    if(d<.01){ nx=0; nz=1; d=1; } nx/=d; nz/=d; s.x=cx+nx*BR; s.z=cz+nz*BR; const vn=(s.vx-mv)*nx+s.vz*nz; if(vn<0){ s.vx-=1.42*vn*nx; s.vz-=1.42*vn*nz; } };
-  box(men.g[0].position.x,ZG,V.vg); men.d.forEach(q=>box(q.position.x,ZD,V.vd));
-  if(Math.abs(((V.ang+Math.PI)%(2*Math.PI))-Math.PI)<.5) men.s.forEach(q=>box(q.position.x,ZS,0)); }
+  const box=(px,pz,mv,e)=>{ const cx=Math.max(px-11,Math.min(px+11,s.x)), cz=Math.max(pz-7,Math.min(pz+7,s.z)); let nx=s.x-cx, nz=s.z-cz, d=Math.hypot(nx,nz); if(d>=BR) return;
+    if(d<.01){ nx=0; nz=1; d=1; } nx/=d; nz/=d; s.x=cx+nx*BR; s.z=cz+nz*BR; const vn=(s.vx-mv)*nx+s.vz*nz; if(vn<0){ s.vx-=e*vn*nx; s.vz-=e*vn*nz; } };
+  box(men.g[0].position.x,ZG,cl(V.vg*.4,-350,350),1.2); men.d.forEach(q=>box(q.position.x,ZD,cl(V.vd*.4,-350,350),1.2));
+  if(Math.abs(((V.ang+Math.PI)%(2*Math.PI))-Math.PI)<.5) men.s.forEach(q=>box(q.position.x,ZS,0,1.06)); }
 
 /* ---------- Schuetze: klemmen, ziehen, eine Umdrehung ---------- */
 const eas=u=>u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2, cl=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -102,26 +111,36 @@ function shooter(dt){
     V.sx=bx+V.sgn*30*(u<pk?eas(u/pk):1-eas((u-pk)/(1-pk)));
     V.ang=PIN+(2*Math.PI-.12)*Math.pow(cl((V.el-(V.T-ts))/ts,0,1),1.25); V.tHit=0; V.hitX=mmx(ball.targetX);
   } else if(p==='idle'||p==='hold'){ V.ang=PIN; V.sx=bx; V.tHit=9; }
-  else { V.tHit+=dt; const f=cl(V.tHit/.035,0,1), b=eas(cl((V.tHit-.5)/.4,0,1)); V.ang=2*Math.PI+.30+(.52*f)*(1-b)+(PIN-.30)*b; V.sx=V.hitX+(rest-V.hitX)*b; }
+  else { V.tHit+=dt; const f=cl(V.tHit/.035,0,1), b=eas(cl((V.tHit-.5)/.4,0,1)); V.ang=2*Math.PI+.30+(.52*f)*(1-b)+(PIN-.30)*b; 
+    const s=V.sim;
+    if(s&&!s.goal&&(V.nimm||(s.vz>250&&s.z+s.vz*s.vz/(1500+s.vz)>ZS-45))){                     // Ball kommt zurueck: Dreierreihe stellt sich davor und nimmt ihn an
+      if(!V.nimm){ const x=s.x+s.vx*Math.min(.35,(ZS-24-s.z)/s.vz), o=[-183,0,183].reduce((a,c)=>Math.abs(x-c-V.sx)<Math.abs(x-a-V.sx)?c:a,0); V.nimm={x:cl(x-o,-118,118)}; }
+      const fast=s.kind==='zuegig', w=eas(cl((V.tHit-(fast?.02:.05))/(fast?.07:.12),0,1)); V.ang=V.ang*(1-w)+2*Math.PI*w; V.sx+=cl(V.nimm.x-V.sx,-(fast?2000:1100)*dt,(fast?2000:1100)*dt); }
+    else V.sx=V.hitX+(rest-V.hitX)*b; }
+  if(p==='idle'||p==='slide'||p==='shoot'||p==='hold') V.nimm=null;
   V.phase=p; }
 function pose(){ men.g[0].position.x=mmx(effGoalie()); const d=mmx(rodX+biasD); men.d[0].position.x=d; men.d[1].position.x=d+232;
   [-183,0,183].forEach((q,i)=>{ men.s[i].position.x=V.sx+q; men.s[i].rotation.x=V.ang; });
   const b={g:men.g[0].position.x,d,s:V.sx}; bufs.forEach(q=>q[0].position.x=b[q[1]]+q[2]); }
+/* ---------- Fluglinie: vom Schuss bis Tor / Figur / Pfosten ---------- */
+function linie(x0,z0,x1,z1){ const dx=x1-x0, dz=z1-z0, L=Math.hypot(dx,dz)||1; bahn.position.set((x0+x1)/2,BR,(z0+z1)/2); bahn.scale.set(1,L,1);
+  bahn.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx/L,0,dz/L)); V.bahn={x0,z0,x1,z1}; }
 function render(){
   if(!renderer) init3d();
   const now=performance.now(), dt=Math.min(.05,Math.max(0,(now-(V.last||now))/1000)); V.last=now;
   const was=V.phase; if(!paused||ball.phase==='idle') shooter(dt);
   const g=mmx(effGoalie()), d=mmx(rodX+biasD); if(dt>0){ V.vg=cl((g-V.prev.g)/dt,-2500,2500); V.vd=cl((d-V.prev.d)/dt,-2500,2500); } V.prev={g,d}; pose();
   const p=ball.phase, bx=mmx(ball.x);
-  if(p==='idle'||p==='slide'||p==='hold'){ V.sim=null; ballM.position.set(bx,BR,ZPIN); ballM.visible=true; }
-  else if(p==='shoot'){ const u=cl((yBar-ball.y)/(yBar-yGoalie),0,1); ballM.position.set(bx,BR,ZPIN+(24-ZPIN)*u); }
+  if(p==='idle'||p==='slide'||p==='hold'){ V.sim=null; V.ab=null; ballM.position.set(bx,BR,ZPIN); ballM.visible=true; }
+  else if(p==='shoot'){ const u=cl((yBar-ball.y)/(yBar-yGoalie),0,1); ballM.position.set(bx,BR,ZPIN+(24-ZPIN)*u); if(!V.ab) V.ab=[mmx(ball.targetX),ZPIN]; }
   else { if(!V.sim){ if(ball.result==='save'){ if(ball.posted) start('pfosten',bx);
           else { const dd=Math.min(Math.abs(bx-d),Math.abs(bx-d-232)), byD=ball.y>=yDef-1; const px=byD?(Math.abs(bx-d)<Math.abs(bx-d-232)?d:d+232):g; start('parade',bx,byD?'d':'g',{x:px,v:byD?V.vd:V.vg}); } }
-        else start('tor',bx); }
+        else start('tor',bx); if(V.ab) linie(V.ab[0],V.ab[1],V.sim.goal?bx:V.sim.x,V.sim.goal?-12:V.sim.z); }
     const s=V.sim, n=Math.max(1,Math.ceil(dt/.0012)); for(let i=0;i<n&&!paused;i++) step(s,dt/n);
     ballM.position.set(s.x,s.y,s.z); ballM.visible=!(s.goal&&s.t>.4&&(s.x<-78||s.t>1.1)); }
+  const zeig=V.sim&&V.bahn, o=bahn.material; o.opacity=zeig?.6:p==='slide'||p==='shoot'?0:Math.max(0,o.opacity-dt*1.1); bahn.visible=o.opacity>.01; if(p==='slide'||p==='shoot') V.bahn=null;
   glow.intensity=(ball.result==='goal'&&V.sim)?Math.max(0,.7*(1-V.sim.t/.7)):0; if(V.sim) glow.position.x=V.sim.x;
   renderer.render(S,cam); }
 init3d=build; render3d=render; updCam=setCam; apply3D=applyGfxMode=rebuildPitch=applyLights=function(){};
-return Object.assign(V,{VIEWS,setView(v){ V.view=v; setCam(); },resize(w,h){ const pr=Math.min(2,window.devicePixelRatio||1); if(!renderer) init3d(); renderer.setPixelRatio(pr); renderer.setSize(w,h,false); cam.aspect=w/h; updCam(); }});
+return Object.assign(V,{VIEWS,_t:{start,step,shooter,pose,pin(a,z){ PIN=a; ZPIN=z; },cam:()=>cam},setView(v){ V.view=v; setCam(); },resize(w,h){ const pr=Math.min(2,window.devicePixelRatio||1); if(!renderer) init3d(); renderer.setPixelRatio(pr); renderer.setSize(w,h,false); cam.aspect=w/h; updCam(); }});
 })();

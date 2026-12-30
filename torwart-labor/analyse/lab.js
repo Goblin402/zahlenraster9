@@ -620,6 +620,8 @@ function showEnd(sess){
 }
 
 /* App im Hintergrund: automatisch pausieren und sichern */
+{ // Groessere Tippflaeche: bis zum Bildschirmrand (= ganz aussen) und ein Stueck ueber/unter der Leiste
+  const z=document.createElement('div'); z.id='labTipp'; z.style.cssText='position:absolute;left:-100px;right:-100px;top:-31px;bottom:-46px;touch-action:none;-webkit-tap-highlight-color:transparent;'; aimBar.style.overflow='visible'; aimBar.appendChild(z); }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&L&&!L.ended){ pauseLab(true); ev('hidden',{}); flush(false); } });
 window.addEventListener('pagehide',()=>{ if(L&&!L.ended) flush(false); });
 
