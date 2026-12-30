@@ -32,6 +32,9 @@ s = rep(s, "load('assets/hiding.mp3')", "Promise.resolve(null)")
 s = s.replace('href="assets/icon-180.png"', 'href="apple-touch-icon.png"').replace('href="assets/icon-192.png"', 'href="icon-192.png"')
 s = s.replace('<link rel="manifest" href="manifest.webmanifest">', '')
 s = re.sub(r"<title>[^<]*</title>", "<title>" + TITLE + "</title>", s, count=1)
+sys.path.insert(0, '/home/claude/tf')
+from realdims import real
+s = real(s)
 # 6) Labor-Skript ans Ende
 idx = s.rfind('</body>')
 s = s[:idx] + '<script>\n' + lab + '\n</script>\n' + s[idx:]

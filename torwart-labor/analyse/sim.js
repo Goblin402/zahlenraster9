@@ -27,7 +27,7 @@ window.__sim = async function(opt){
     if(ball.phase==='idle'){
       const tr=(SIM.t-readyStart)/1000;
       const tx=B(tr,{seen,gapsOf,state,gauss,rnd,plan:p=>{ if(p!==undefined) plan=p; return plan; }});
-      if(tx!=null) shootAt(clamp(tx,GL,GR),SIM.t);
+      if(tx!=null) shootAt(__lab.aimInv(clamp(tx,AIML,AIMR)),SIM.t);
     }
     loop(SIM.t);
     if(opt.yieldEvery && k%opt.yieldEvery===0) await new Promise(r=>setTimeout(r,0));
@@ -39,18 +39,18 @@ window.__sim = async function(opt){
 
 /* ---------- Bots mit bekannten Vorlieben ---------- */
 window.__bots={
-  timerLinks:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:1.0+h.gauss()*0.12, x:(h.rnd()<0.85?GL+6:GR-6)}; h.plan(p); } return tr>=p.at?p.x:null; },
+  timerLinks:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:1.0+h.gauss()*0.12, x:(h.rnd()<0.85?AIML+6:AIMR-6)}; h.plan(p); } return tr>=p.at?p.x:null; },
   /* spielt nach Colins gemessenem Verhalten: Zeitpunkte aus seiner Session, Bild 180 ms alt, Ecken zuerst, rechts bevorzugt,
      wartet kurz, bis die Wunschecke offen ist */
   colin:(tr,h)=>{ let p=h.plan(); if(!p){ const H=__PRIOR.h, s=H.reduce((a,b)=>a+b,0); let r=h.rnd()*s,k=0; while((r-=H[k])>0) k++; p={at:(k+h.rnd())*.5,right:h.rnd()<.72}; h.plan(p); }
     if(tr<p.at) return null; const st=h.seen(180), gs=h.gapsOf(st), inn=x=>gs.some(q=>q.a+4<=x&&x<=q.b-4);
-    const R=GL+goalW*(.93+h.rnd()*.06), Le=GL+goalW*(.02+h.rnd()*.07), a=p.right?R:Le, b=p.right?Le:R;
+    const R=AIML+(AIMR-AIML)*(.93+h.rnd()*.06), Le=AIML+(AIMR-AIML)*(.02+h.rnd()*.07), a=p.right?R:Le, b=p.right?Le:R;
     if(inn(a)) return a; if(inn(b)) return b; const m=gs.filter(q=>q.lab==='M').sort((x,y)=>y.w-x.w)[0]; if(m&&m.w>25&&h.rnd()<.12) return m.c; return tr>p.at+1.5?a:null; },
   /* nimmt die groesste Luecke, sobald sie gross genug ist; sieht die Lage 230 ms verzoegert */
   gierig:(tr,h)=>{ if(tr<0.35) return null; const st=h.seen(230); const gs=h.gapsOf(st).sort((a,b)=>b.w-a.w);
     if(gs.length && gs[0].w>=22) return gs[0].c+h.gauss()*4; if(tr>6) return gs.length?gs[0].c:CX; return null; },
   /* schiesst nach ~1 s fast immer rechts (Lage egal) */
-  timerRechts:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:1.0+h.gauss()*0.12, x:(h.rnd()<0.85?GR-14:GL+14)+h.gauss()*4}; h.plan(p); }
+  timerRechts:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:1.0+h.gauss()*0.12, x:(h.rnd()<0.85?AIMR-14:AIML+14)+h.gauss()*4}; h.plan(p); }
     return tr>=p.at?p.x:null; },
   /* reagiert auf Puppen, die wegfahren: zielt in die Luecke, die sich gerade oeffnet */
   bewegung:(tr,h)=>{ if(tr<0.3) return null; const a=h.seen(260), b=h.seen(360); const ga=h.gapsOf(a), gb=h.gapsOf(b);
@@ -58,7 +58,7 @@ window.__bots={
       if(grow>6 && g.w>12 && (!best||grow>best.grow)) best={...g,grow}; }
     if(best) return best.c+h.gauss()*4; if(tr>6) return ga.length?ga[0].c:CX; return null; },
   /* zufaellig: Zeit und Ziel ohne Bezug zur Lage */
-  zufall:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:0.4+h.rnd()*5, x:GL+h.rnd()*goalW}; h.plan(p); } return tr>=p.at?p.x:null; },
+  zufall:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:0.4+h.rnd()*5, x:AIML+h.rnd()*(AIMR-AIML)}; h.plan(p); } return tr>=p.at?p.x:null; },
   /* realistischer Mix: meist groesste Luecke, Vorliebe fuer links, nach Tor gern dieselbe Ecke */
   mensch:(tr,h)=>{ let p=h.plan(); if(!p){ p={wait:0.6+Math.exp(h.gauss()*0.5)*0.9, lean:h.rnd()<0.35}; h.plan(p); }
     if(tr<p.wait) return null; const st=h.seen(250); const gs=h.gapsOf(st);

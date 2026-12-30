@@ -5,7 +5,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const LAB_VER='lab-1.1';
+const LAB_VER='lab-2.0';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
@@ -50,9 +50,9 @@ const RH={ mode:'survival', list:[], queue:[], active:null, perRound:5, roundSho
 const SPOS=[[.1,'Ganz links'],[.3,'Links ¾'],[.5,'Mitte'],[.7,'Rechts ¾'],[.9,'Ganz rechts']];
 const BR=window.__mkBrain(window.__PRIOR);
 const LN={ on:false, m:null, key:'0.5', ctx:{pb:null,pr:null}, tap:null, lastG:null, lastR:null, dec:0, ex:0 };
-function lnStore(){ return lsGet('brain1',{}); }
+function lnStore(){ return lsGet('brain2',{}); }
 function lnLoad(sp){ const k=String(sp), st=lnStore()[k]; LN.key=k; LN.m=(st&&st.w&&st.w.length===BR.NF)?st:BR.start(sp); }
-function lnSave(){ if(!LN.m) return; const a=lnStore(); a[LN.key]={w:LN.m.w.map(v=>Math.round(v*1e4)/1e4),w0:LN.m.w0,h:LN.m.h.map(v=>Math.round(v*1e3)/1e3),n:LN.m.n}; lsSet('brain1',a); }
+function lnSave(){ if(!LN.m) return; const a=lnStore(); a[LN.key]={w:LN.m.w.map(v=>Math.round(v*1e4)/1e4),w0:LN.m.w0,h:LN.m.h.map(v=>Math.round(v*1e3)/1e3),n:LN.m.n}; lsSet('brain2',a); }
 /* Zukunft der laufenden Fahrt: dt Sekunden ab jetzt (negativ = Aufzeichnung) */
 function segPos(from,to,dur,T,cur){ return dt=>dt<=0?cur:lerp(from,to,easeIO(clamp((T+dt)/Math.max(.001,dur),0,1))); }
 function past(arr,bias,dt){ const F=L.fr, n=F.t.length; const i=Math.max(0,n-1+Math.round(dt*60)); return n?(arr[i]+bias[i])/10:null; }
@@ -66,16 +66,16 @@ function lnStep(now){
   const hist=(f,arr,bias)=>dt=>dt<0?past(arr,bias,dt):f(dt);
   const lv=(tempoLvl-1)/11, R=Math.random;
   if(newG){
-    const rod=hist(segPos(rrFrom,rrTo,rrDur,rrT-Math.max(0,rodHold),rodX),F.d,F.bd), c=[[rdTo,rdDur,rdHold]], corner=goalieX<GL+4||goalieX>GR-4;
-    for(let i=1;i<BR.NCAND;i++){ const to=R()<.24?(R()<.5?GL:GR):GL+R()*goalW, df=Math.abs(to-rdFrom)/goalW;
+    const rod=hist(segPos(rrFrom,rrTo,rrDur,rrT-Math.max(0,rodHold),rodX),F.d,F.bd), c=[[rdTo,rdDur,rdHold]], corner=goalieX<GMIN+11||goalieX>GMAX-11;
+    for(let i=1;i<BR.NCAND;i++){ const to=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), df=Math.abs(to-rdFrom)/goalW;
       c.push([to,Math.max(.336,lerp(.8,.336,lv)*(.55+df*1.05))*(.85+R()*.35),corner?.35+R()*.55:(R()<.4?.12+R()*.4:0)]); }
     // Bewertung bis zum Ende der Fahrt plus typischer naechster Pause, Startpause inklusive
     const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,hist(segPos(rdFrom,to,du,-ho,goalieX),F.g,F.bg),rod));
     const k=BR.pick(c,sc); [rdTo,rdDur,rdHold]=c[k.i]; LN.lastG=rdTo; LN.dec++; LN.ex+=k.ex;
   }
-  if(newR&&rrDur!==.45){                                                         // .45 = Entzerr-Fahrt des Spiels, bleibt
+  if(newR){
     const gk=hist(segPos(rdFrom,rdTo,rdDur,rdT-Math.max(0,rdHold),goalieX),F.g,F.bg), c=[[rrTo,rrDur,rodHold]];
-    for(let i=1;i<BR.NCAND;i++){ const g=GL+R()*goalW; c.push([R()<.5?g:g-S,Math.max(.32,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
+    for(let i=1;i<BR.NCAND;i++){ const g=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), to=R()<.5?g:g-S; c.push([to,Math.max(.32,2*Math.abs(to-rrFrom)/VPEAK,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
     const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,gk,hist(segPos(rrFrom,to,du,-ho,rodX),F.d,F.bd)));
     const k=BR.pick(c,sc); [rrTo,rrDur,rodHold]=c[k.i]; LN.lastR=rrTo; LN.dec++; LN.ex+=k.ex;
   }
@@ -83,7 +83,7 @@ function lnStep(now){
 function lnTap(tx){                                                              // nur merken, gelernt wird nach dem Ergebnis
   const F=L.fr, at=dt=>[past(F.g,F.bg,dt),past(F.d,F.bd,dt)], a=at(-BR.LAG), b=at(-BR.LAG-.15), op=[], gr=[];
   for(let i=0;i<BR.NB;i++){ const x=BR.xOf(i); op.push(BR.free(x,a[0],a[1])); gr.push(op[i]-BR.free(x,b[0],b[1])); }
-  LN.tap={b:BR.binOf((clamp(tx,GL,GR)-GL)/goalW),t:ball.tShoot||0,op,gr};
+  LN.tap={b:BR.binOf((clamp(tx,AIML,AIMR)-AIML)/(AIMR-AIML)),t:ball.tShoot||0,op,gr};
 }
 function lnResult(res){ const q=LN.tap; if(!q) return; LN.tap=null;
   const p=BR.learn(LN.m,LN.ctx,q.t,q.op,q.gr,q.b,res); LN.ctx={pb:q.b,pr:res}; lnSave();
@@ -114,9 +114,9 @@ function ev(type,o,now){ if(!L) return; const e=Object.assign({t:relT(now==null?
 /* Lage der Puppen und Luecken (Ballmitte frei zwischen Pfosten und Puppen) */
 function freeGaps(g,ad){
   const blocks=[[g-goalieHalf,g+goalieHalf],[ad-defHalf,ad+defHalf]].sort((a,b)=>a[0]-b[0]);
-  const out=[]; let x=GL;
-  for(const b of blocks){ if(b[0]>x) out.push([x,Math.min(b[0],GR)]); x=Math.max(x,b[1]); if(x>=GR) break; }
-  if(x<GR) out.push([x,GR]);
+  const out=[]; let x=AIML;
+  for(const b of blocks){ if(b[0]>x) out.push([x,Math.min(b[0],AIMR)]); x=Math.max(x,b[1]); if(x>=AIMR) break; }
+  if(x<AIMR) out.push([x,AIMR]);
   return out.filter(iv=>iv[1]-iv[0]>0.5).map(iv=>[r1(iv[0]),r1(iv[1])]);
 }
 function velOf(arr){ const F=L.fr, n=F.t.length; if(n<4) return 0;
@@ -146,7 +146,7 @@ function settingsSnapshot(){
            speeds:{ tempoPx:tempoPx(), sidePx:sidePx(), shotPx:shotPx() } };
 }
 function geometry(){
-  return { GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
+  return { real:1, aimL:AIML, aimR:AIMR, foot:FOOT, cover:COVER, vpeak:VPEAK, unitsPerMm:UMM, GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
            gapXs:gapXs.slice(), restX, note:'Feldeinheiten der TFoos-Physik; Torbreite = goalW. Zweierreihe: rechte Puppe = d1 + S.' };
 }
 
@@ -286,6 +286,7 @@ resetBall=function(now){
 };
 const _shootAt=shootAt;
 shootAt=function(tx,now){
+  tx=AIML+clamp((tx-GL)/goalW,0,1)*(AIMR-AIML);              // Leiste = alles, wo der Ball ganz durchpasst
   const was=ball.phase; _shootAt(tx,now);
   if(L&&!L.ended&&was==='idle'&&ball.phase==='slide'){
     L.st.tts.push(ball.tShoot||0);
@@ -453,7 +454,7 @@ function injectUI(){
   const ov=document.createElement('div'); ov.className='labOv'; ov.id='labStart';
   ov.innerHTML=`<div class="labCard">
     <h1>Torwart-Labor</h1>
-    <p class="sub">Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
+    <p class="sub">Mit echten Leonhart-Maßen (Tor 205, Ball 35, Fuß 22 mm). Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
     <div class="labBox"><h3>Verteidigung</h3><div class="labSeg" id="labDefSeg">
       <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="rhythm">Rhythmen<small>selbst / Freunde</small></button></div>
       <div id="labLnBox" style="display:none;margin-top:12px"><p class="labNote" id="labLnTxt" style="margin:0 0 8px"></p><button class="labBtn" id="labLnReset">Gelerntes zurücksetzen</button></div>
@@ -506,7 +507,7 @@ function injectUI(){
     (m&&m.n?'Kennt '+m.n+' Schüsse von diesem Auflagepunkt.':'Startet mit dem Profil aus deiner ersten langen Session.'); };
   const syncPos=()=>{ pseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===selP)); lnInfo(); };
   pseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selP=+b.dataset.v; lsSet('startpos',selP); syncPos(); }); syncPos();
-  $('labLnReset').addEventListener('click',()=>{ if(confirm('Alles vergessen, was der Torwart im Spiel gelernt hat? Er startet dann wieder mit dem Grundprofil.')){ lsSet('brain1',{}); lnInfo(); toast('Zurückgesetzt'); } });
+  $('labLnReset').addEventListener('click',()=>{ if(confirm('Alles vergessen, was der Torwart im Spiel gelernt hat? Er startet dann wieder mit dem Grundprofil.')){ lsSet('brain2',{}); lnInfo(); toast('Zurückgesetzt'); } });
   LN.info=lnInfo;
   const syncDef=()=>{ dseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===selM));
     $('labRhBox').style.display=selM==='rhythm'?'block':'none'; $('labDiffBox').style.display=selM==='rhythm'?'none':'block';
@@ -603,5 +604,5 @@ try{ showScreen('game'); }catch(_){}
 showStart();
 
 /* fuer Tests */
-window.__lab={ get L(){ return L; }, LN, BR, RH, decodeRh, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
+window.__lab={ aimInv:x=>GL+(x-AIML)/(AIMR-AIML)*goalW, get L(){ return L; }, LN, BR, RH, decodeRh, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
 })();

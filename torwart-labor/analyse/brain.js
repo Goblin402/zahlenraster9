@@ -2,15 +2,15 @@
    LERNENDER TORWART
    Faehrt mit exakt denselben Tempi, Pausen und Zielen wie die Survival-Zufallsverteidigung.
    Einziger Unterschied: Vor jeder neuen Fahrt wuerfelt er mehrere moegliche Fahrten aus und
-   bevorzugt die, die gegen das gelernte Stuermer-Modell am meisten haelt. Ein fester Anteil
+   bevorzugt die, die gegen das gelernte Stuermer-Modell am meisten haelt. Ein kleiner Anteil
    bleibt reiner Zufall. Den Tipp des Stuermers benutzt er erst NACH dem Schuss (zum Lernen).
    ===================================================================== */
 window.__mkBrain=function(PRIOR){
   const BINS=[.02,.08,.2,.35,.5,.65,.78,.92,.98], NB=BINS.length, TH=[0,0,0,1,1,1,2,2,2];
   const NF=NB+3+1+9+2;                    // Zone, offen je Drittel, geht auf, Zeit x Drittel, Wiederholung (Tor/Parade)
-  const EXPLORE=.25, NCAND=14, TEMP=.035, LAG=.18, HB=.5, HN=16;
+  const EXPLORE=.12, NCAND=28, TEMP=.02, LAG=.18, HB=.5, HN=16;
   const binOf=f=>{ let b=0; for(let i=1;i<NB;i++) if(Math.abs(f-BINS[i])<Math.abs(f-BINS[b])) b=i; return b; };
-  const xOf=i=>GL+goalW*BINS[i], tb=t=>t<1.2?0:(t<3?1:2);
+  const xOf=i=>AIML+(AIMR-AIML)*BINS[i], tb=t=>t<1.2?0:(t<3?1:2);
   const act=d1=>{ const d2=d1+S, l=d1>=GL-1&&d1<=GR+1, r=d2>=GL-1&&d2<=GR+1; if(l&&!r) return d1; if(r&&!l) return d2; return Math.abs(d1-CX)<Math.abs(d2-CX)?d1:d2; };
   const free=(x,g,d1)=>Math.abs(g-x)>=goalieHalf&&Math.abs(act(d1)-x)>=defHalf?1:0;
   function start(sp){                     // Startwissen: Profil; bei anderem Auflagepunkt naehere Ecken wahrscheinlicher
@@ -47,5 +47,5 @@ window.__mkBrain=function(PRIOR){
   function pick(cands,sc){ if(Math.random()<EXPLORE) return {i:0,ex:1};
     const mx=Math.max(...sc), e=sc.map(v=>Math.exp((v-mx)/TEMP)); let r=Math.random()*e.reduce((a,b)=>a+b,0);
     for(let i=0;i<e.length;i++){ r-=e[i]; if(r<=0) return {i,ex:0}; } return {i:0,ex:0}; }
-  return {BINS,NB,NF,NCAND,LAG,binOf,xOf,free,start,feats,probs,learn,score,pick,TH,ver:'brain-1'};
+  return {BINS,NB,NF,NCAND,LAG,binOf,xOf,free,start,feats,probs,learn,score,pick,TH,ver:'brain-2'};
 };

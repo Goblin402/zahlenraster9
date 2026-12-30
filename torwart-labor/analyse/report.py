@@ -111,7 +111,7 @@ def rules_html(A, you_rate):
     keys = [k for k in labstats.RULES if ra.get(k) and ra[k][0] is not None]
     keys.sort(key=lambda k: -ra[k][0])
     items = [(labstats.RULES[k], ra[k][0] * 100, BLU) for k in keys]
-    items.append(('Du (ohne Pfosten-Regel und Streuung)', A['chance']['pred_goal'] * 100, YEL))
+    items.append(('Du (ohne Streuung)', A['chance']['pred_goal'] * 100, YEL))
     return html_bars(items, BLU, ' %', maxv=100) + "<p class='mu'>Blau: Trefferquote der Regel über alle Momente, in denen der Ball bereit lag.</p>"
 
 
@@ -191,7 +191,7 @@ def insights(A):
     zo = A['zones']
     if zo['n_co'] >= 20 and zo['n_mi'] >= 20:
         out.append(f"In die Ecken triffst du <b>{pct(zo['g_co'] / zo['n_co'])}</b> ({zo['n_co']} Schüsse), dazwischen nur <b>{pct(zo['g_mi'] / zo['n_mi'])}</b> ({zo['n_mi']} Schüsse).")
-    if zo['post_in'] > 0.1 * b['goals']:
+    if zo['post_in'] > 0.1 * b['goals'] and not A['S'].G.get('real'):
         out.append(f"<b>{zo['post_in']} deiner {b['goals']} Tore</b> gingen über den Pfosten rein. Das löst im Spiel eine Zufallsregel bei Schüssen ganz außen aus. Unterm Strich verzerrt sie wenig: Ohne sie und ohne Streuung wären {pct(c['pred_goal'])} drin gewesen statt {pct(b['rate'])}.")
     bo = A['both']
     if bo['n'] >= 15 and max(bo['L'], bo['R']) > 0.7 * bo['n']:
@@ -212,9 +212,9 @@ def insights(A):
     ra = A['rules_all']
     best = max((k for k in ra if ra[k][0] is not None), key=lambda k: ra[k][0])
     if ra[best][0] > c['pred_goal'] + 0.03:
-        out.append(f"Die einfache Regel „<b>{labstats.RULES[best]}</b>“ käme auf {pct(ra[best][0])}, du ohne Pfosten-Regel auf {pct(c['pred_goal'])}.")
+        out.append(f"Die einfache Regel „<b>{labstats.RULES[best]}</b>“ käme auf {pct(ra[best][0])}, du ohne Streuung auf {pct(c['pred_goal'])}.")
     else:
-        out.append(f"Keine der einfachen Regeln schlägt dich: Die beste („{labstats.RULES[best]}“) käme auf {pct(ra[best][0])}, du ohne Pfosten-Regel auf <b>{pct(c['pred_goal'])}</b>.")
+        out.append(f"Keine der einfachen Regeln ist klar besser als du: Die beste („{labstats.RULES[best]}“) käme auf {pct(ra[best][0])}, du ohne Streuung auf <b>{pct(c['pred_goal'])}</b>.")
     # Seiten
     s = A['sides']['share']
     top = max(s, key=s.get)
@@ -291,7 +291,7 @@ def build(sessions, title='Stürmer-Bericht', sample_note=None):
     h.append("<h2>Wohin du schießt</h2><div class='card'><p class='mu'>Links und rechts wie auf deiner Schussleiste.</p>"
              f"<img src='data:image/png;base64,{chart_shotmap(S, D)}'>"
              f"<p>Beim Tippen lag dein Ziel in {pct(D.open_at_tap.mean())} der Fälle in einer offenen Lücke, in {pct(D.chose_largest.mean())} in der größten. "
-             f"Abstand deines Ziels zur nächsten Puppenkante im Mittel: {num(D[D.open_at_tap].edge_dist.mean())} Einheiten (Ballbreite = {S.G['BALLR'] * 2}).</p></div>")
+             f"Reserve bis zur nächsten Berührung im Mittel: {num(D[D.open_at_tap].edge_dist.mean() / (S.G.get('unitsPerMm') or 220 / 205))} mm.</p></div>")
 
     t = A['timing']
     h.append("<h2>Dein Timing</h2><div class='card'>"
@@ -338,7 +338,7 @@ def build(sessions, title='Stürmer-Bericht', sample_note=None):
 
     h.append("<h2>Wie das gemessen wurde</h2><div class='card'><p class='mu'>"
              f"{nfr} Bilder aufgezeichnet{' in ' + str(len(sessions)) + ' Sessions' if len(sessions) > 1 else ''}. Die Nachbildung der Spielphysik trifft die echten Ausgänge zu {pct(replay_acc, 1)} – damit lassen sich auch Schüsse bewerten, die du nicht abgegeben hast. "
-             f"Zufallsanteile des Spiels (leichte Streuung, Pfostenregel, Lese-Parade) sind getrennt ausgewiesen. Effektive Reaktionszeit = Gipfel der Bild-Alter-Kurve.</p></div>")
+             f"{'Echte Leonhart-Maße: Tor 205, Ball 35, Fuß 22 mm. ' if S.G.get('real') else 'Alte Spielmaße mit Pfostenregel und Lese-Parade. '} Effektive Reaktionszeit = Gipfel der Bild-Alter-Kurve.</p></div>")
     html = f"<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{title}</title><style>{CSS}</style></head><body><div class='w'>{''.join(h)}</div></body></html>"
     return html, A
 

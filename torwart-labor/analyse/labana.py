@@ -40,6 +40,9 @@ class Session:
         rin = (self.d2 >= G['GL'] - 1) & (self.d2 <= G['GR'] + 1)
         closer1 = np.abs(self.d1 - G['CX']) < np.abs(self.d2 - G['CX'])
         self.ad = np.where(lin & ~rin, self.d1, np.where(rin & ~lin, self.d2, np.where(closer1, self.d1, self.d2)))
+        if G.get('real'):                      # echte Masse: Statistik ueber den Bereich, in den der Ball passt
+            G.setdefault('postL', G['GL']); G.setdefault('postR', G['GR'])
+            G['GL'], G['GR'] = G['aimL'], G['aimR']; G['goalW'] = G['GR'] - G['GL']
         self.side_px = self.set['speeds']['sidePx']
         self.shot_px = self.set['speeds']['shotPx']
         self._pause_mask()
@@ -137,7 +140,7 @@ class Session:
             sh = (phase == 1) & ~fresh
             if sh.any():
                 by[sh] -= shp * dt
-                bx[sh] = np.clip(bx[sh] + tan * shp * dt, G['GL'] - 60, G['GR'] + 60)
+                bx[sh] = np.clip(bx[sh] + tan * shp * dt, 160, 500)
                 chk = sh & ~defc & (by <= G['yDef'])
                 if chk.any():
                     defc[chk] = True
@@ -146,7 +149,11 @@ class Session:
                     phase[hit] = 2
                 gl = sh & (phase == 1) & (by <= G['yGoalie'])
                 if gl.any():
-                    outside = gl & ((bx < G['GL']) | (bx > G['GR']))
+                    if G.get('real'):
+                        d = np.minimum(bx - G['postL'], G['postR'] - bx)
+                        outside = gl & (d <= 0.612 * G['BALLR']) & (np.abs(g - bx) >= G['goalieHalf'])
+                    else:
+                        outside = gl & ((bx < G['GL']) | (bx > G['GR']))
                     out[outside] = 'aus'
                     phase[outside] = 2
                     rest = gl & ~outside

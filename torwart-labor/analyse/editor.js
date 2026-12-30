@@ -9,7 +9,7 @@ const ED_VER='editor-1.0';
 const MAXREC=15;                       // Sekunden
 const HZ=60;
 const VMAX=2600;                       // Einheiten/s – so schnell folgt die Stange dem Daumen
-const G_MIN=GL, G_MAX=GR, D_MIN=GL-S, D_MAX=GR;
+const G_MIN=GL, G_MAX=GR, D_MIN=GL-S, D_MAX=GR;        // von Hand darf man auch zu weit fahren
 const $=id=>document.getElementById(id);
 const lsGet=(k,d)=>{ try{ const v=localStorage.getItem('trhy_'+k); return v==null?d:JSON.parse(v); }catch(_){ return d; } };
 const lsSet=(k,v)=>{ try{ localStorage.setItem('trhy_'+k,JSON.stringify(v)); }catch(_){} };
@@ -298,8 +298,8 @@ function rhSampler(rh){
 }
 function actDef(d1){ const d2=d1+S, lin=d1>=GL-1&&d1<=GR+1, rin=d2>=GL-1&&d2<=GR+1;
   if(lin&&!rin) return d1; if(rin&&!lin) return d2; return Math.abs(d1-CX)<Math.abs(d2-CX)?d1:d2; }
-function gapsAt(g,ad){ const bl=[[g-goalieHalf,g+goalieHalf],[ad-defHalf,ad+defHalf]].sort((a,b)=>a[0]-b[0]); const out=[]; let x=GL;
-  for(const b of bl){ if(b[0]>x) out.push([x,Math.min(b[0],GR)]); x=Math.max(x,b[1]); if(x>=GR) break; } if(x<GR) out.push([x,GR]);
+function gapsAt(g,ad){ const bl=[[g-goalieHalf,g+goalieHalf],[ad-defHalf,ad+defHalf]].sort((a,b)=>a[0]-b[0]); const out=[]; let x=AIML;
+  for(const b of bl){ if(b[0]>x) out.push([x,Math.min(b[0],AIMR)]); x=Math.max(x,b[1]); if(x>=AIMR) break; } if(x<AIMR) out.push([x,AIMR]);
   return out.filter(v=>v[1]-v[0]>0.5); }
 const SIDE=pxl(5,150,110), SHOT=pxl(5,250,180);   // Standardwerte wie im Labor
 function shotGoal(pos,tTap,x){
@@ -309,7 +309,7 @@ function shotGoal(pos,tTap,x){
   const [g]=pos(tGk); return Math.abs(g-x)>=goalieHalf;
 }
 function analyzeRh(rh){
-  const pos=rhSampler(rh), T=rh.dur, dt=0.05, xs=[]; for(let i=0;i<45;i++) xs.push(GL+1+(goalW-2)*i/44);
+  const pos=rhSampler(rh), T=rh.dur, dt=0.05, xs=[]; for(let i=0;i<45;i++) xs.push(AIML+(AIMR-AIML)*i/44);
   const lat=0.25, flight=0.45, res=[];
   for(let t=0;t<=T-flight;t+=dt){
     const share=xs.filter(x=>shotGoal(pos,t,x)).length/xs.length;
@@ -336,10 +336,10 @@ function analyzeRh(rh){
   const botRate=res.length?res.filter(r=>r.bot).length/res.length:0, open=res.length?res.reduce((a,r)=>a+r.share,0)/res.length:0;
   return {res,weak,botRate,open,period:best};
 }
-function sideName(x){ const f=(x-GL)/goalW; return f<0.33?'links':(f>0.67?'rechts':'Mitte'); }
+function sideName(x){ const f=(x-AIML)/(AIMR-AIML); return f<0.33?'links':(f>0.67?'rechts':'Mitte'); }
 function openBot(rh){
   if(!rh) return; const A=analyzeRh(rh), sh=$('shBot');
-  const ref=0.46;   // Survival-Zufallsverteidigung (Mittel), gemessen mit Test-Bots
+  const ref=0.6;   // Survival-Zufallsverteidigung (Mittel), gemessen mit Test-Bots
   sh.innerHTML=`<h2>Bot-Test: „${rh.name}“</h2>
     <p>Ein Bot mit 250 ms Reaktionszeit schießt in jedem Moment in die größte Lücke, die er sieht. Außerdem prüfe ich für jeden Moment, wie viel vom Tor überhaupt treffbar wäre.</p>
     <div class="kp"><div><b>${Math.round(A.botRate*100)} %</b><span>Bot trifft</span></div><div><b>${Math.round(A.open*100)} %</b><span>Tor im Schnitt offen</span></div><div><b>${Math.round(ref*100)} %</b><span>Survival-Torwart</span></div></div>
