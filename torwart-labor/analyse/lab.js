@@ -568,9 +568,9 @@ function roundDone(){
 function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
 function labFit(){ const w=cv3.parentElement.clientWidth||366, h=Math.round(clamp(window.innerHeight-340,250,w*1.25)); cv3.style.width='100%'; cv3.style.height=h+'px'; VZ.resize(w,h); const b=$('labView'); if(b) b.style.top=(cv3.offsetTop+h-40)+'px'; }
 window.addEventListener('resize',()=>setTimeout(()=>{ if(L&&!L.ended) labFit(); },80));
-function viewBtn(){ if($('labView')) return; const N={schraeg:'Schräg',mitte:'Mitte',hoch:'Von oben'}, K=Object.keys(N), b=document.createElement('button'); b.id='labView';
+function viewBtn(){ if($('labView')) return; const N={normal:'Normal',leicht:'Leicht vorgelehnt',vor:'Vorgelehnt',hoch:'Von oben'}, K=Object.keys(N), b=document.createElement('button'); b.id='labView';
   const w=cv3.parentElement; if(getComputedStyle(w).position==='static') w.style.position='relative';
-  VZ.view=K.includes(lsGet('blick','schraeg'))?lsGet('blick','schraeg'):'schraeg'; const sy=()=>{ b.textContent='Blick: '+N[VZ.view]; b.style.top=(cv3.offsetTop+cv3.offsetHeight-40)+'px'; };
+  VZ.view=K.includes(lsGet('blick','normal'))?lsGet('blick','normal'):'normal'; const sy=()=>{ b.textContent='Blick: '+N[VZ.view]; b.style.top=(cv3.offsetTop+cv3.offsetHeight-40)+'px'; };
   b.onclick=()=>{ VZ.setView(K[(K.indexOf(VZ.view)+1)%K.length]); lsSet('blick',VZ.view); sy(); }; w.appendChild(b); sy(); }
 function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':(LN.on?'Lernend':DIFFL[L.diff])):''; labFit(); viewBtn(); updLabHud(); }
 function updLabHud(){ if(!L) return; const s=Math.floor(L.playMs/1000); $('labClock').innerHTML=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'<br>'+(L.st.goals+L.st.saveG+L.st.saveD+L.st.savePost+L.st.saveRead)+' Schüsse'; }
