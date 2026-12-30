@@ -43,6 +43,7 @@ class Session:
         if G.get('real'):                      # echte Masse: Statistik ueber den Bereich, in den der Ball passt
             G.setdefault('postL', G['GL']); G.setdefault('postR', G['GR'])
             G['GL'], G['GR'] = G['aimL'], G['aimR']; G['goalW'] = G['GR'] - G['GL']
+        self.min_slide = self.set['speeds'].get('minSlide') or 0.0
         self.side_acc = self.set['speeds'].get('sideAcc')
         self.side_px = self.set['speeds']['sidePx']
         self.shot_px = self.set['speeds']['shotPx']
@@ -90,7 +91,7 @@ class Session:
         ts = d / self.side_px
         if self.side_acc:
             a, v = self.side_acc, self.side_px
-            ts = math.sqrt(2 * d / a) if d < v * v / (2 * a) else v / a + (d - v * v / (2 * a)) / v
+            ts = max(self.min_slide, math.sqrt(2 * d / a) if d < v * v / (2 * a) else v / a + (d - v * v / (2 * a)) / v)
         fr = 1 / 60
         t_def = t_tap + fr + ts + (G['yBar'] - G['yDef']) / self.shot_px + fr
         t_gk = t_tap + fr + ts + (G['yBar'] - G['yGoalie']) / self.shot_px + fr
@@ -136,7 +137,9 @@ class Session:
             if sl.any():
                 d = xs[sl] - bx[sl]
                 step = (min(sp, self.side_acc * (el + dt / 2)) if self.side_acc else sp) * dt
-                bx[sl] = np.where(np.abs(d) <= step, xs[sl], bx[sl] + np.sign(d) * step)
+                hold = el + dt < self.min_slide - 1e-9
+                near = np.where(d < 0, xs[sl] + .01, xs[sl] - .01) if hold else xs[sl]
+                bx[sl] = np.where(np.abs(d) <= step, near, bx[sl] + np.sign(d) * step)
                 done = sl.copy()
                 done[sl] = bx[sl] == xs[sl]
                 phase[done] = 1

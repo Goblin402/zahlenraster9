@@ -37,6 +37,6 @@ from realdims import real
 s = real(s)
 # 6) Labor-Skript ans Ende
 idx = s.rfind('</body>')
-s = s[:idx] + '<script>\n' + lab + '\n</script>\n' + s[idx:]
+s = s[:idx] + '<script>\n' + pathlib.Path('/home/claude/tf/scene3d.js').read_text(encoding='utf-8') + '\n</script>\n<script>\n' + lab + '\n</script>\n' + s[idx:]
 out_path.write_text(s, encoding='utf-8')
 print('ok', out_path, len(s))

@@ -9,14 +9,14 @@ const ED_VER='editor-1.0';
 const MAXREC=15;                       // Sekunden
 const HZ=60;
 const VMAX=2600;                       // Einheiten/s – so schnell folgt die Stange dem Daumen
-const G_MIN=GL, G_MAX=GR, D_MIN=GL-S, D_MAX=GR;        // von Hand darf man auch zu weit fahren
+const G_MIN=GKMIN, G_MAX=GKMAX, D_MIN=RDMIN, D_MAX=RDMAX;        // Puffer an der Wand = Anschlag wie am echten Tisch
 const $=id=>document.getElementById(id);
 const lsGet=(k,d)=>{ try{ const v=localStorage.getItem('trhy_'+k); return v==null?d:JSON.parse(v); }catch(_){ return d; } };
 const lsSet=(k,v)=>{ try{ localStorage.setItem('trhy_'+k,JSON.stringify(v)); }catch(_){} };
 
 /* ---------------- Perspektiven ---------------- */
 const VIEWS={
-  B:{ name:'Seite (Torwart-Platz)', pos:[-1.25,1.05,-0.30], look:[0.05,-0.20,-0.30], fov:62 }
+  B:{ name:'Seite (Torwart-Platz)', pos:[-560,640,105], look:[-20,-40,105], fov:66 }
 };
 const VIEW='B';                         // fest: Seitenansicht vom Torwart-Platz
 
@@ -146,7 +146,7 @@ function layoutPads(){
     else Object.assign(tr.style,{top:'60%',height:'4px',marginTop:'-2px',left:'18px',right:'18px',width:''});
     // Pfosten-Markierungen auf der Spur (wo das Tor beginnt/endet)
     for(const x of [GL,GR]){ const m=document.createElement('div'); m.className='post'; p.appendChild(m);
-      const f=valToFrac(k,x), r=padRect(p);
+      const f=clamp(valToFrac(k,x),0,1), r=padRect(p);
       if(vertical) Object.assign(m.style,{left:'calc(50% - 9px)',width:'18px',height:'2px',top:(r.a+(1-f)*(r.len))+'px'});
       else Object.assign(m.style,{top:'calc(60% - 9px)',height:'18px',width:'2px',left:(r.a+f*r.len)+'px'}); }
   }

@@ -5,7 +5,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const LAB_VER='lab-2.1';
+const LAB_VER='lab-3.0';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
@@ -48,13 +48,16 @@ const PR={ on:false, p:1/3, deltaFr:0.12, ramp:0.25, plan:null, active:null, app
 const RH={ mode:'survival', list:[], queue:[], active:null, perRound:5, roundShots:0, roundGoals:0 };
 /* Echtes Tempo, gemessen in Colins Video: Schuss 8,6 m/s ueber 300 mm bis zum Tor, Ziehen bis 0,72 m/s mit Anfahren (im Schnitt 0,57).
    Das Spielfeld ist in der Tiefe verkuerzt, darum zaehlt die echte Flugzeit (35 ms). */
-const TP={ real:false, vp:.72*1000*UMM, acc:9600*UMM, shot:5200 /* = 2 Bilder bei 60/s, ca. 33 ms */, t:0 };
+const TP={ real:false, vp:.72*1000*UMM, acc:9600*UMM, min:.06, shot:5200 /* = 2 Bilder bei 60/s, ca. 33 ms */, t:0 };
 const _sidePx=sidePx, _shotPx=shotPx;
 sidePx=function(){ if(!TP.real) return _sidePx(); return ball.phase==='slide'?Math.min(TP.vp,TP.acc*TP.t):TP.vp; };
 shotPx=function(){ return TP.real?TP.shot:_shotPx(); };
-window.__slideT=d=>{ if(!TP.real) return d/_sidePx(); const r=TP.vp*TP.vp/(2*TP.acc); return d<r?Math.sqrt(2*d/TP.acc):TP.vp/TP.acc+(d-r)/TP.vp; };
+window.__slideT=d=>{ if(!TP.real) return d/_sidePx(); const r=TP.vp*TP.vp/(2*TP.acc); return Math.max(TP.min,d<r?Math.sqrt(2*d/TP.acc):TP.vp/TP.acc+(d-r)/TP.vp); };
 const _updateBall=updateBall;
-updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; _updateBall(dt,now); TP.t+=dt/2; } else { TP.t=0; _updateBall(dt,now); } };
+updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; const q=ball.targetX-ball.x;
+    /* eine ganze Umdrehung braucht mindestens 0,06 s, auch ohne Weg zur Seite */
+    if(TP.real && TP.t+dt/2<TP.min-1e-9 && Math.abs(q)<=sidePx()*dt){ ball.x=ball.targetX-(q<0?-.01:.01); shooterX=ball.x; } else _updateBall(dt,now);
+    TP.t+=dt/2; } else { TP.t=0; _updateBall(dt,now); } };
 /* Lernender Torwart: Wissen je Auflagepunkt, bleibt auf dem Handy gespeichert */
 const SPOS=[[.1,'Ganz links'],[.3,'Links ¾'],[.5,'Mitte'],[.7,'Rechts ¾'],[.9,'Ganz rechts']];
 const BR=window.__mkBrain(window.__PRIOR);
@@ -153,7 +156,7 @@ function applySurvival(d){
 function settingsSnapshot(){
   return { chDiff, difficulty:DIFFN[chDiff], tempoLvl, crDiff, mode, sideLvl, shotLvl, spreadOn, controlMode, gapMode,
            smartReact, tlMin, tlMax, resetDelayMs:RESET_DELAY,
-           speeds:{ tempoPx:tempoPx(), sidePx:TP.real?TP.vp:_sidePx(), shotPx:shotPx(), sideAcc:TP.real?TP.acc:null, real:TP.real } };
+           speeds:{ tempoPx:tempoPx(), sidePx:TP.real?TP.vp:_sidePx(), shotPx:shotPx(), sideAcc:TP.real?TP.acc:null, minSlide:TP.real?TP.min:0, real:TP.real } };
 }
 function geometry(){
   return { real:1, aimL:AIML, aimR:AIMR, foot:FOOT, cover:COVER, vpeak:VPEAK, unitsPerMm:UMM, GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
@@ -258,7 +261,7 @@ function probeStep(now){
     const a=PR.active, el=(now-a.t0)/1000, tot=a.hold/1000+2*PR.ramp;
     let k=el<PR.ramp?el/PR.ramp:(el>tot-PR.ramp?(tot-el)/PR.ramp:1); k=clamp(k,0,1); k=easeIO(k);
     og=a.dg*k; od=a.dd*k;
-    const gx=clamp(goalieX+og,GL,GR); og=gx-goalieX;
+    og=clamp(goalieX+og,GKMIN,GKMAX)-goalieX; od=clamp(rodX+od,RDMIN,RDMAX)-rodX;
     if(el>=tot){ ev('probe_off',{n:a.n},now); PR.active=null; og=od=0; }
   }
   goalieX+=og; rodX+=od; PR.appliedG=og; PR.appliedD=od;
@@ -281,11 +284,11 @@ function newAttempt(now){
 const _updatePuppets=updatePuppets;
 updatePuppets=function(dt,now){
   if(L&&!L.ended&&RH.mode==='rhythm'){
-    if(RH.active && ball.phase!=='done'){ const p=rhPos(RH.active.rh,now-RH.active.t0); goalieX=p[0]; rodX=p[1]; }
+    if(RH.active && ball.phase!=='done'){ const p=rhPos(RH.active.rh,now-RH.active.t0); goalieX=clamp(p[0],GKMIN,GKMAX); rodX=clamp(p[1],RDMIN,RDMAX); }
     sample(now); return;
   }
   if(PR.appliedG||PR.appliedD){ goalieX-=PR.appliedG; rodX-=PR.appliedD; PR.appliedG=PR.appliedD=0; }
-  _updatePuppets(dt,now);
+  _updatePuppets(dt,now); goalieX=clamp(goalieX,GKMIN,GKMAX); rodX=clamp(rodX,RDMIN,RDMAX);   // Puffer an der Wand
   if(L&&!L.ended){ if(LN.on) lnStep(now); probeStep(now); sample(now); }
 };
 const _resetBall=resetBall;
@@ -405,6 +408,7 @@ async function exportAll(){ const all=(await DB.all('sessions')).sort((a,b)=>a.u
 
 /* ---------------- Oberflaeche ---------------- */
 const css=`
+#labView{position:absolute;right:10px;z-index:5;height:30px;padding:0 10px;border-radius:10px;border:1px solid #ffffff30;background:#0b1016b8;color:#e8edf2;font-size:12px;font-weight:700}
 #labTop{display:flex;align-items:center;gap:6px;padding:2px 0 10px 36px;max-width:100%;box-sizing:border-box}
 #labTop .lt{font-weight:800;font-size:15px;letter-spacing:.2px;white-space:nowrap}
 #labTop .ld{font-size:12px;color:var(--tx3,#8b95a1);padding:3px 8px;border-radius:99px;background:#ffffff10}
@@ -562,7 +566,13 @@ function roundDone(){
   ov.classList.add('on');
 }
 function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
-function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':(LN.on?'Lernend':DIFFL[L.diff])):''; updLabHud(); }
+function labFit(){ const w=cv3.parentElement.clientWidth||366, h=Math.round(clamp(window.innerHeight-340,250,w*1.25)); cv3.style.width='100%'; cv3.style.height=h+'px'; VZ.resize(w,h); const b=$('labView'); if(b) b.style.top=(cv3.offsetTop+h-40)+'px'; }
+window.addEventListener('resize',()=>setTimeout(()=>{ if(L&&!L.ended) labFit(); },80));
+function viewBtn(){ if($('labView')) return; const N={schraeg:'Schräg',mitte:'Mitte',hoch:'Von oben'}, K=Object.keys(N), b=document.createElement('button'); b.id='labView';
+  const w=cv3.parentElement; if(getComputedStyle(w).position==='static') w.style.position='relative';
+  VZ.view=K.includes(lsGet('blick','schraeg'))?lsGet('blick','schraeg'):'schraeg'; const sy=()=>{ b.textContent='Blick: '+N[VZ.view]; b.style.top=(cv3.offsetTop+cv3.offsetHeight-40)+'px'; };
+  b.onclick=()=>{ VZ.setView(K[(K.indexOf(VZ.view)+1)%K.length]); lsSet('blick',VZ.view); sy(); }; w.appendChild(b); sy(); }
+function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':(LN.on?'Lernend':DIFFL[L.diff])):''; labFit(); viewBtn(); updLabHud(); }
 function updLabHud(){ if(!L) return; const s=Math.floor(L.playMs/1000); $('labClock').innerHTML=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'<br>'+(L.st.goals+L.st.saveG+L.st.saveD+L.st.savePost+L.st.saveRead)+' Schüsse'; }
 function tick(){ if(!L||L.ended) return; updLabHud(); setTimeout(tick,500); }
 

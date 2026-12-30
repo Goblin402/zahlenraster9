@@ -9,7 +9,9 @@ def real(s):
     r("const S=goalW, goalieHalf=30*1.35497, defHalf=30*1.35497,", "const S=232*UMM, FOOT=11*UMM, goalieHalf=FOOT+BALLR, defHalf=FOOT+BALLR,\n"
       "  AIML=GL+BALLR, AIMR=GR-BALLR,          /* Ballmitte: weiter aussen passt der Ball nicht mehr am Pfosten vorbei */\n"
       "  COVER=BALLR+goalieHalf-1.5,            /* So weit vom Pfosten reicht: der Ball passt gerade nicht mehr durch (ca. 1,4 mm Reserve) */\n"
-      "  GMIN=GL+COVER, GMAX=GR-COVER, VPEAK=2000*UMM,   /* Stange hoechstens 2 m/s */")
+      "  GMIN=GL+COVER, GMAX=GR-COVER, VPEAK=2000*UMM,   /* Stange hoechstens 2 m/s */\n"
+      "  GKMIN=CX-91.5*UMM, GKMAX=CX+91.5*UMM,  /* Torwart-Puffer: Anschlag, wenn der Fuss am Pfosten steht */\n"
+      "  RDMIN=CX-301*UMM, RDMAX=CX+69*UMM,     /* Zweierreihe: Puffer der aeusseren Puppe an der Wand (linke Puppe) */")
     # Bild = Rechnung
     r("BALL_WR=BALLR*SC*0.68", "BALL_WR=BALLR*SC")
     r("po=(BALLR/2)*SC, gw=goalW*SC+2*po", "po=0.009, gw=goalW*SC+2*po")
@@ -45,4 +47,7 @@ def real(s):
   /* naechste Fahrt beginnt dort, wo die Stangen gerade stehen */
   rdFrom=rdTo=goalieX; rdT=0; rdDur=.01; rdHold=0; rrFrom=rrTo=rodX; rrT=0; rrDur=.01; rodHold=0; stackTime=0;
   """)
+    # Puffer als echter Anschlag
+    n = s.count("GL-S, GR);"); assert n >= 1; s = s.replace("GL-S, GR);", "RDMIN, RDMAX);")
+    r("rrTo=(Math.random()<0.5)?g-S:g; rrT=0;", "rrTo=clamp((Math.random()<0.5)?g-S:g,RDMIN,RDMAX); rrT=0;")
     return s
