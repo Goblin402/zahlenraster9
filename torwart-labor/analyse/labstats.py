@@ -37,7 +37,7 @@ def wilson(k, n, z=1.96):
 def chance_value(S, D, step=0.1):
     """Wie gut waren Zielwahl und Zeitpunkt? Vergleich mit 'blind zielen' und 'zufaelliger Zeitpunkt'."""
     # Zielwahl: tatsaechliche Quote ohne Pfosten/Lesen-Zufall vs. Anteil Treffer-Zielpunkte zum Tippzeitpunkt
-    pred_goal = (D.pred == 'tor').mean()
+    pred_goal = (D.pure == 'tor').mean()
     blind = D.win_share.mean()
     # Zeitpunkt: Treffer-Anteil ueber alle bereiten Momente (Ball liegt) zum Vergleich
     idle_t = S.t[(S.ph == 0)]
@@ -439,6 +439,20 @@ def analyze_multi(sessions):
                             int(sum(r[k][1] for r in ra if r))) for k in RULES}
     ry = [shooter_vs_rules(S, d, lag=lagc / 1000) for S, d in parts if len(d)]
     out['rules_you'] = {k: float(np.average([r[k] for r in ry if r[k] is not None], weights=[len(d) for (S, d), r in zip([p for p in parts if len(p[1])], ry) if r[k] is not None])) for k in RULES}
+    # Beide Ecken gleichzeitig offen: welche nimmst du?
+    bc = dict(n=0, L=0, R=0, M=0, against=0, bigger=0)
+    for S, d in parts:
+        for _, r in d.iterrows():
+            q = {x['lab']: x['w'] for x in S.gaps(*S.state(r.t - 0.25)[:2])}
+            if q.get('L', 0) > 25 and q.get('R', 0) > 25:
+                w = 'L' if r.fx < .15 else ('R' if r.fx > .85 else 'M')
+                bc['n'] += 1; bc[w] += 1
+                big = 'L' if q['L'] > q['R'] else 'R'
+                bc['big' + big] = bc.get('big' + big, 0) + 1
+                bc[w + '_when' + big] = bc.get(w + '_when' + big, 0) + 1
+    out['both'] = bc
+    co = (D.fx < .12) | (D.fx > .85)
+    out['zones'] = dict(n_co=int(co.sum()), g_co=int(D.goal[co].sum()), n_mi=int((~co).sum()), g_mi=int(D.goal[~co].sum()), post_in=int((D.by == 'post_in').sum()))
     late = 0
     for S, d in parts:
         for _, r in d[~d.open_at_tap].iterrows():

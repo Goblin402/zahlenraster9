@@ -5,7 +5,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const LAB_VER='lab-1.0';
+const LAB_VER='lab-1.1';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
@@ -46,6 +46,48 @@ let L=null;                       // laufende Session
 const PR={ on:false, p:1/3, deltaFr:0.12, ramp:0.25, plan:null, active:null, appliedG:0, appliedD:0 };
 /* Rhythmus-Duell: Verteidigung kommt aus dem Rhythmus-Editor (eigene oder Code von Freunden) */
 const RH={ mode:'survival', list:[], queue:[], active:null, perRound:5, roundShots:0, roundGoals:0 };
+/* Lernender Torwart: Wissen je Auflagepunkt, bleibt auf dem Handy gespeichert */
+const SPOS=[[.1,'Ganz links'],[.3,'Links ¾'],[.5,'Mitte'],[.7,'Rechts ¾'],[.9,'Ganz rechts']];
+const BR=window.__mkBrain(window.__PRIOR);
+const LN={ on:false, m:null, key:'0.5', ctx:{pb:null,pr:null}, tap:null, lastG:null, lastR:null, dec:0, ex:0 };
+function lnStore(){ return lsGet('brain1',{}); }
+function lnLoad(sp){ const k=String(sp), st=lnStore()[k]; LN.key=k; LN.m=(st&&st.w&&st.w.length===BR.NF)?st:BR.start(sp); }
+function lnSave(){ if(!LN.m) return; const a=lnStore(); a[LN.key]={w:LN.m.w.map(v=>Math.round(v*1e4)/1e4),w0:LN.m.w0,h:LN.m.h.map(v=>Math.round(v*1e3)/1e3),n:LN.m.n}; lsSet('brain1',a); }
+/* Zukunft der laufenden Fahrt: dt Sekunden ab jetzt (negativ = Aufzeichnung) */
+function segPos(from,to,dur,T,cur){ return dt=>dt<=0?cur:lerp(from,to,easeIO(clamp((T+dt)/Math.max(.001,dur),0,1))); }
+function past(arr,bias,dt){ const F=L.fr, n=F.t.length; const i=Math.max(0,n-1+Math.round(dt*60)); return n?(arr[i]+bias[i])/10:null; }
+function lnStep(now){
+  const newG=rdT===0&&rdFrom===goalieX&&rdTo!==LN.lastG, newR=rrT===0&&rrFrom===rodX&&rrTo!==LN.lastR;
+  if(newG) LN.lastG=rdTo; if(newR) LN.lastR=rrTo;
+  if(!newG&&!newR) return;
+  if(ball.phase==='slide'||ball.phase==='shoot') return;                         // Schuss laeuft: kein Vorteil aus dem Tipp
+  if(ball.phase==='done'&&ball.result==='goal') return;
+  const F=L.fr, t0=ball.phase==='done'?-(RESET_DELAY-(now-ball.doneAt))/1000:(now-readyStart)/1000;
+  const hist=(f,arr,bias)=>dt=>dt<0?past(arr,bias,dt):f(dt);
+  const lv=(tempoLvl-1)/11, R=Math.random;
+  if(newG){
+    const rod=hist(segPos(rrFrom,rrTo,rrDur,rrT-Math.max(0,rodHold),rodX),F.d,F.bd), c=[[rdTo,rdDur,rdHold]], corner=goalieX<GL+4||goalieX>GR-4;
+    for(let i=1;i<BR.NCAND;i++){ const to=R()<.24?(R()<.5?GL:GR):GL+R()*goalW, df=Math.abs(to-rdFrom)/goalW;
+      c.push([to,Math.max(.336,lerp(.8,.336,lv)*(.55+df*1.05))*(.85+R()*.35),corner?.35+R()*.55:(R()<.4?.12+R()*.4:0)]); }
+    // Bewertung bis zum Ende der Fahrt plus typischer naechster Pause, Startpause inklusive
+    const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,hist(segPos(rdFrom,to,du,-ho,goalieX),F.g,F.bg),rod));
+    const k=BR.pick(c,sc); [rdTo,rdDur,rdHold]=c[k.i]; LN.lastG=rdTo; LN.dec++; LN.ex+=k.ex;
+  }
+  if(newR&&rrDur!==.45){                                                         // .45 = Entzerr-Fahrt des Spiels, bleibt
+    const gk=hist(segPos(rdFrom,rdTo,rdDur,rdT-Math.max(0,rdHold),goalieX),F.g,F.bg), c=[[rrTo,rrDur,rodHold]];
+    for(let i=1;i<BR.NCAND;i++){ const g=GL+R()*goalW; c.push([R()<.5?g:g-S,Math.max(.32,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
+    const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,gk,hist(segPos(rrFrom,to,du,-ho,rodX),F.d,F.bd)));
+    const k=BR.pick(c,sc); [rrTo,rrDur,rodHold]=c[k.i]; LN.lastR=rrTo; LN.dec++; LN.ex+=k.ex;
+  }
+}
+function lnTap(tx){                                                              // nur merken, gelernt wird nach dem Ergebnis
+  const F=L.fr, at=dt=>[past(F.g,F.bg,dt),past(F.d,F.bd,dt)], a=at(-BR.LAG), b=at(-BR.LAG-.15), op=[], gr=[];
+  for(let i=0;i<BR.NB;i++){ const x=BR.xOf(i); op.push(BR.free(x,a[0],a[1])); gr.push(op[i]-BR.free(x,b[0],b[1])); }
+  LN.tap={b:BR.binOf((clamp(tx,GL,GR)-GL)/goalW),t:ball.tShoot||0,op,gr};
+}
+function lnResult(res){ const q=LN.tap; if(!q) return; LN.tap=null;
+  const p=BR.learn(LN.m,LN.ctx,q.t,q.op,q.gr,q.b,res); LN.ctx={pb:q.b,pr:res}; lnSave();
+  ev('learn',{n:L.cur?L.cur.n:null,p:Math.round(p*1000)/1000,b:q.b}); }
 function rhList(){ try{ return JSON.parse(localStorage.getItem('trhy_list')||'[]'); }catch(_){ return []; } }
 function rhSave(r){ const l=rhList().filter(x=>x.id!==r.id); l.unshift(r); try{ localStorage.setItem('trhy_list',JSON.stringify(l.slice(0,60))); }catch(_){} }
 function decodeRh(code){
@@ -111,19 +153,21 @@ function geometry(){
 /* ---------------- Session ---------------- */
 function startSession(d,opts){
   applySurvival(d);
-  RH.mode=(opts&&opts.rhythms&&opts.rhythms.length)?'rhythm':'survival';
+  RH.mode=(opts&&opts.rhythms&&opts.rhythms.length)?'rhythm':(opts&&opts.learn?'learn':'survival');
+  const sp=(opts&&opts.sp!=null)?opts.sp:.5; restX=GL+goalW*sp; nudgeTarget=restX;
+  LN.on=RH.mode==='learn'; LN.ctx={pb:null,pr:null}; LN.tap=null; LN.lastG=LN.lastR=null; LN.dec=LN.ex=0; if(LN.on) lnLoad(sp);
   RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0;
   const now=clk();
   L={ id:'s'+Date.now().toString(36), t0:now, wall0:Date.now(), diff:d,
       fr:newFrames(), ev:[], n:0, lastF:-1e9, chunk:0, flF:0, flE:0, lastFlush:now,
       lastMissed:0, lastDefChecked:false, lastActiveDef:null, lastOrder:null, ended:false, playMs:0,
       cur:null, st:{shots:0,goals:0,saveG:0,saveD:0,savePost:0,saveRead:0,timeouts:0,tts:[]} };
-  PR.on=RH.mode==='survival' && !!lsGet('probes',false); PR.plan=null; PR.active=null; PR.appliedG=PR.appliedD=0;
+  PR.on=LN.on || (RH.mode==='survival' && !!lsGet('probes',false)); PR.p=LN.on?.2:1/3; PR.plan=null; PR.active=null; PR.appliedG=PR.appliedD=0;
   L.meta={ schema:SCHEMA, lab:LAB_VER, tfoos:'1.1 (4)', id:L.id, start:new Date(L.wall0).toISOString(),
     tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''), ua:navigator.userAgent,
     screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio||1}, settings:settingsSnapshot(), geom:geometry(),
     probes:{on:PR.on,p:PR.p,deltaFr:PR.deltaFr,ramp:PR.ramp,note:'Koeder: eine Luecke wird fuer 1-2 s um deltaFr*Torbreite geweitet'},
-    defense:RH.mode, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound };
+    defense:RH.mode, startpos:sp, brain:LN.on?{ver:BR.ver,start:JSON.parse(JSON.stringify(LN.m))}:null, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound };
   ev('session_start',{difficulty:DIFFN[d]},now);
   DB.put('sessions',{id:L.id,meta:L.meta,summary:summary(),state:'laeuft',updated:Date.now()}).catch(()=>{});
   resetBall(now);
@@ -133,6 +177,7 @@ function startSession(d,opts){
 }
 function endSession(){
   if(!L||L.ended) return; L.ended=true;
+  if(LN.on){ L.meta.brain.end=JSON.parse(JSON.stringify(LN.m)); L.meta.brain.decisions=LN.dec; L.meta.brain.explored=LN.ex; }
   ev('session_end',{});
   paused=true;
   return flush(true).then(()=>{ const s=L; showEnd(s); });
@@ -143,6 +188,7 @@ function summary(){
   return { shots:sh, goals:st.goals, savesGoalie:st.saveG, savesDef:st.saveD, savesPost:st.savePost, savesRead:st.saveRead,
            timeouts:st.timeouts, rate:sh?Math.round(st.goals/sh*1000)/10:null,
            medianTimeToShot:tts.length?r1(tts[Math.floor(tts.length/2)]):null,
+           defense:RH.mode, startpos:L.meta?L.meta.startpos:null,
            playSec:Math.round(L.playMs/1000), difficulty:DIFFN[L.diff] };
 }
 
@@ -229,7 +275,7 @@ updatePuppets=function(dt,now){
   }
   if(PR.appliedG||PR.appliedD){ goalieX-=PR.appliedG; rodX-=PR.appliedD; PR.appliedG=PR.appliedD=0; }
   _updatePuppets(dt,now);
-  if(L&&!L.ended){ probeStep(now); sample(now); }
+  if(L&&!L.ended){ if(LN.on) lnStep(now); probeStep(now); sample(now); }
 };
 const _resetBall=resetBall;
 resetBall=function(now){
@@ -244,6 +290,7 @@ shootAt=function(tx,now){
   if(L&&!L.ended&&was==='idle'&&ball.phase==='slide'){
     L.st.tts.push(ball.tShoot||0);
     if(L.cur) L.cur.tap=now;
+    if(LN.on) lnTap(tx);
     ev('tap',{n:L.cur?L.cur.n:null,aim:r1(tx),target:r1(ball.targetX),from:r1(ball.slideFrom),tReady:Math.round((ball.tShoot||0)*1000),s:snap(),
               probe:PR.active?{gap:PR.active.gap}:null},now);
     if(PR.plan){ ev('probe_cancel',{n:PR.plan.n,reason:'Schuss vor Koeder'},now); PR.plan=null; }
@@ -281,6 +328,7 @@ recordShot=function(res){
   ev('result',{n:L.cur?L.cur.n:null,res:r,by,bx:r1(ball.x),by_y:r1(ball.y),gi:nearestGapIndex(ball.x),s:snap(),
                rhythm:RH.active?RH.active.rh.id:null});
   lastRead=null;
+  if(LN.on) lnResult(r);
   if(RH.mode==='rhythm'){ RH.roundShots++; if(r==='goal') RH.roundGoals++; if(RH.roundShots>=RH.perRound) setTimeout(roundDone,1200); }
   updLabHud();
 };
@@ -366,6 +414,7 @@ const css=`
 .labBox h3{margin:0 0 10px;font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:#8b95a1;font-weight:700}
 .labSeg{display:flex;gap:8px}
 .labSeg button{flex:1;padding:12px 6px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:15px}
+.labPos{gap:5px}.labPos button{padding:11px 2px;font-size:12px}
 .labSeg button small{display:block;font-weight:500;font-size:11px;color:#8b95a1;margin-top:3px}
 .labSeg button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
 .labRow{display:flex;align-items:center;gap:12px}
@@ -405,11 +454,13 @@ function injectUI(){
     <h1>Torwart-Labor</h1>
     <p class="sub">Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
     <div class="labBox"><h3>Verteidigung</h3><div class="labSeg" id="labDefSeg">
-      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="rhythm">Rhythmen<small>selbst gefahren / Freunde</small></button></div>
+      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="rhythm">Rhythmen<small>selbst / Freunde</small></button></div>
+      <div id="labLnBox" style="display:none;margin-top:12px"><p class="labNote" id="labLnTxt" style="margin:0 0 8px"></p><button class="labBtn" id="labLnReset">Gelerntes zurücksetzen</button></div>
       <div id="labRhBox" style="display:none;margin-top:12px"><div id="labRhList" class="labList"></div>
         <textarea id="labRhCode" placeholder="Code eines Freundes einfügen (TRH1.…)" style="width:100%;min-height:64px;margin-top:10px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px"></textarea>
         <div style="display:flex;gap:8px;margin-top:8px"><button class="labBtn" id="labRhAdd">Code übernehmen</button></div>
         <p class="labNote" style="margin:8px 0 0">5 Schüsse pro Runde. Jeder Versuch spielt einen zufälligen der gewählten Rhythmen von vorne ab – du hast so lange Zeit, wie der Rhythmus dauert.</p></div></div>
+    <div class="labBox"><h3>Auflagepunkt</h3><div class="labSeg labPos" id="labPosSeg">${SPOS.map(([v,n])=>`<button data-v="${v}">${n}</button>`).join('')}</div></div>
     <div class="labBox" id="labDiffBox"><h3>Schwierigkeit</h3><div class="labSeg" id="labDiffSeg">
       <button data-d="0">Leicht<small>gemächlich</small></button><button data-d="1">Mittel<small>solides Tempo</small></button><button data-d="2">Schwer<small>schnell</small></button></div></div>
     <div class="labBox"><div class="labRow"><div class="tx">Köder-Lücken<small>Etwa jeder 3. Versuch: eine Lücke geht für 1–2 s etwas weiter auf. Für die erste Session aus lassen.</small></div><button class="labSw" id="labProbeSw" aria-label="Köder-Lücken"></button></div></div>
@@ -449,16 +500,24 @@ function injectUI(){
     box.innerHTML=l.map(r=>`<div class="it"><div class="tx"><b>${r.name}</b>${r.imported?' <small>· von einem Freund</small>':''}<br><small>${(r.dur||0).toFixed(1).replace('.',',')} s</small></div>
       <button class="labSw ${sel.has(r.id)?'on':''}" data-id="${r.id}"></button></div>`).join('');
     box.querySelectorAll('.labSw').forEach(b=>b.onclick=()=>{ const id=b.dataset.id; if(sel.has(id)) sel.delete(id); else sel.add(id); lsSet('rhsel',[...sel]); b.classList.toggle('on'); }); };
+  let selP=lsGet('startpos',.5); const pseg=$('labPosSeg');
+  const lnInfo=()=>{ const m=lnStore()[String(selP)]; $('labLnTxt').textContent='Gleiches Tempo wie Survival, aber er lernt nach jedem Schuss, wohin und wann du schießt, und testet dich mit Köder-Lücken. '+
+    (m&&m.n?'Kennt '+m.n+' Schüsse von diesem Auflagepunkt.':'Startet mit dem Profil aus deiner ersten langen Session.'); };
+  const syncPos=()=>{ pseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===selP)); lnInfo(); };
+  pseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selP=+b.dataset.v; lsSet('startpos',selP); syncPos(); }); syncPos();
+  $('labLnReset').addEventListener('click',()=>{ if(confirm('Alles vergessen, was der Torwart im Spiel gelernt hat? Er startet dann wieder mit dem Grundprofil.')){ lsSet('brain1',{}); lnInfo(); toast('Zurückgesetzt'); } });
+  LN.info=lnInfo;
   const syncDef=()=>{ dseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===selM));
     $('labRhBox').style.display=selM==='rhythm'?'block':'none'; $('labDiffBox').style.display=selM==='rhythm'?'none':'block';
-    $('labProbeSw').closest('.labBox').style.display=selM==='rhythm'?'none':'block'; if(selM==='rhythm') renderRh(); };
+    $('labProbeSw').closest('.labBox').style.display=selM==='survival'?'block':'none'; $('labLnBox').style.display=selM==='learn'?'block':'none'; if(selM==='rhythm') renderRh(); };
   dseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selM=b.dataset.m; lsSet('defmode',selM); syncDef(); }); syncDef();
   $('labRhAdd').addEventListener('click',()=>{ try{ const r=decodeRh($('labRhCode').value); rhSave(r); sel.add(r.id); lsSet('rhsel',[...sel]); $('labRhCode').value=''; renderRh(); toast('„'+r.name+'“ übernommen'); }catch(_){ toast('Code nicht erkannt'); } });
   $('labRoundNext').addEventListener('click',nextRound);
   $('labRoundEnd').addEventListener('click',()=>{ $('labRoundOv').classList.remove('on'); endSession(); });
   $('labGo').addEventListener('click',()=>{
-    let opts=null;
+    let opts={learn:selM==='learn'};
     if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l}; }
+    opts.sp=selP;
     try{ AUDIO.start(); }catch(_){} $('labStart').classList.remove('on'); startSession(selD,opts); });
   $('labPause').addEventListener('click',()=>pauseLab(true));
   $('labResume').addEventListener('click',()=>pauseLab(false));
@@ -485,7 +544,7 @@ function roundDone(){
   ov.classList.add('on');
 }
 function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
-function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':DIFFL[L.diff]):''; updLabHud(); }
+function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':(LN.on?'Lernend':DIFFL[L.diff])):''; updLabHud(); }
 function updLabHud(){ if(!L) return; const s=Math.floor(L.playMs/1000); $('labClock').innerHTML=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'<br>'+(L.st.goals+L.st.saveG+L.st.saveD+L.st.savePost+L.st.saveRead)+' Schüsse'; }
 function tick(){ if(!L||L.ended) return; updLabHud(); setTimeout(tick,500); }
 
@@ -496,7 +555,7 @@ async function refreshList(){
   const el=$('labList');
   if(!all.length){ el.innerHTML='<div class="labNote">Noch keine.</div>'; return; }
   el.innerHTML=all.map(s=>{ const m=s.summary||{}; const st=s.meta&&s.meta.settings||{};
-    return `<div class="it" data-id="${s.id}"><div class="tx"><b>${fmtDate(new Date(s.meta.start).getTime())}</b> · ${DIFFL[st.chDiff]||''}${s.state==='laeuft'?' · <span style="color:#ffcf66">unterbrochen</span>':''}<br>
+    return `<div class="it" data-id="${s.id}"><div class="tx"><b>${fmtDate(new Date(s.meta.start).getTime())}</b> · ${({learn:'Lernend · ',rhythm:'Duell · '})[s.meta.defense]||''}${DIFFL[st.chDiff]||''}${s.state==='laeuft'?' · <span style="color:#ffcf66">unterbrochen</span>':''}<br>
       <small>${m.shots||0} Schüsse · ${m.rate!=null?Math.round(m.rate)+' %':'–'} Tore · ${Math.round((m.playSec||0)/60)} min</small></div>
       <button class="labBtn" data-x="exp">Export</button><button class="labBtn" data-x="del" style="padding:10px">✕</button></div>`; }).join('');
   el.querySelectorAll('.it').forEach(it=>{
@@ -504,7 +563,14 @@ async function refreshList(){
     it.querySelector('[data-x="del"]').onclick=()=>{ if(confirm('Diese Session löschen? Exportierte Dateien bleiben erhalten.')) DB.del(it.dataset.id).then(refreshList); };
   });
 }
-function showStart(){ refreshList(); $('labStart').classList.add('on'); }
+function showStart(){ refreshList(); if(LN.info) LN.info(); $('labStart').classList.add('on'); }
+function lnEnd(sess){
+  const G=sess.ev.filter(e=>e.type==='result'), h=Math.floor(G.length/2), q=a=>a.length?Math.round(a.filter(e=>e.res==='goal').length/a.length*100)+' %':'–';
+  const pr=BR.probs(LN.m,BR.feats({pb:null},2,Array(BR.NB).fill(1),Array(BR.NB).fill(0))), th=[0,0,0]; pr.forEach((v,i)=>th[BR.TH[i]]+=v);
+  const k=th.indexOf(Math.max(...th));
+  return `<div class="labBox"><h3>Was der Torwart denkt</h3><p style="font-size:14px;line-height:1.5;margin:0">Wäre alles offen, erwartet er dich <b>${['links','in der Mitte','rechts'][k]}</b> (${Math.round(th[k]*100)} %).<br>
+    Deine Quote: erste Hälfte ${q(G.slice(0,h))}, zweite Hälfte ${q(G.slice(h))}.</p></div>`;
+}
 function showEnd(sess){
   const m=summary(); const st=sess.st; const zones=[0,0,0,0,0];
   sess.ev.forEach(e=>{ if(e.type==='result') zones[e.gi]=(zones[e.gi]||0)+1; });
@@ -516,6 +582,7 @@ function showEnd(sess){
      <div><b>${m.savesGoalie+m.savesRead+m.savesPost}</b><span>Torwart</span></div><div><b>${m.savesDef}</b><span>Zweierreihe</span></div><div><b>${m.timeouts}</b><span>Zeit abgel.</span></div></div></div>
    <div class="labBox"><h3>Wohin geschossen</h3><div class="labZones">${zones.map(z=>`<div style="height:${Math.round(z/mx*100)}%"><span>${z}</span></div>`).join('')}</div>
      <div style="display:flex;justify-content:space-between;font-size:11px;color:#8b95a1;margin-top:4px"><span>links</span><span>Mitte</span><span>rechts</span></div></div>
+   ${LN.on?lnEnd(sess):''}
    ${m.shots<150?'<p class="labNote" style="margin:0 0 12px">Hinweis: Unter 150 Schüssen sind viele Muster noch nicht sicher erkennbar. Du kannst später einfach eine weitere Session spielen – ich werte alle zusammen aus.</p>':''}
    <button class="labGo" id="labExpNow">Datei exportieren</button>
    <div style="display:flex;gap:8px"><button class="labBtn" style="flex:1;padding:14px" id="labNew">Neue Session</button></div>`;
@@ -535,5 +602,5 @@ try{ showScreen('game'); }catch(_){}
 showStart();
 
 /* fuer Tests */
-window.__lab={ get L(){ return L; }, RH, decodeRh, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
+window.__lab={ get L(){ return L; }, LN, BR, RH, decodeRh, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
 })();

@@ -18,8 +18,8 @@ window.__sim = async function(opt){
   let plan=null, lastReady=-1;
   __lab.PR.on=!!opt.probes; try{ localStorage.setItem('tlab_probes',JSON.stringify(!!opt.probes)); }catch(_){}
   last=SIM.t;
-  __lab.startSession(opt.diff==null?1:opt.diff, opt.rhythms?{rhythms:opt.rhythms}:null);
-  __lab.PR.on=!!opt.probes; if(__lab.L) __lab.L.meta.probes.on=!!opt.probes;
+  __lab.startSession(opt.diff==null?1:opt.diff, Object.assign({learn:!!opt.learn,sp:opt.sp==null?.5:opt.sp},opt.rhythms?{rhythms:opt.rhythms}:{}));
+  if(!opt.learn){ __lab.PR.on=!!opt.probes; if(__lab.L) __lab.L.meta.probes.on=!!opt.probes; }
   for(let k=0;k<steps;k++){
     SIM.t+=dt;
     hist.push(state()); if(hist.length>120) hist.shift();
@@ -39,6 +39,13 @@ window.__sim = async function(opt){
 
 /* ---------- Bots mit bekannten Vorlieben ---------- */
 window.__bots={
+  timerLinks:(tr,h)=>{ let p=h.plan(); if(!p){ p={at:1.0+h.gauss()*0.12, x:(h.rnd()<0.85?GL+6:GR-6)}; h.plan(p); } return tr>=p.at?p.x:null; },
+  /* spielt nach Colins gemessenem Verhalten: Zeitpunkte aus seiner Session, Bild 180 ms alt, Ecken zuerst, rechts bevorzugt,
+     wartet kurz, bis die Wunschecke offen ist */
+  colin:(tr,h)=>{ let p=h.plan(); if(!p){ const H=__PRIOR.h, s=H.reduce((a,b)=>a+b,0); let r=h.rnd()*s,k=0; while((r-=H[k])>0) k++; p={at:(k+h.rnd())*.5,right:h.rnd()<.72}; h.plan(p); }
+    if(tr<p.at) return null; const st=h.seen(180), gs=h.gapsOf(st), inn=x=>gs.some(q=>q.a+4<=x&&x<=q.b-4);
+    const R=GL+goalW*(.93+h.rnd()*.06), Le=GL+goalW*(.02+h.rnd()*.07), a=p.right?R:Le, b=p.right?Le:R;
+    if(inn(a)) return a; if(inn(b)) return b; const m=gs.filter(q=>q.lab==='M').sort((x,y)=>y.w-x.w)[0]; if(m&&m.w>25&&h.rnd()<.12) return m.c; return tr>p.at+1.5?a:null; },
   /* nimmt die groesste Luecke, sobald sie gross genug ist; sieht die Lage 230 ms verzoegert */
   gierig:(tr,h)=>{ if(tr<0.35) return null; const st=h.seen(230); const gs=h.gapsOf(st).sort((a,b)=>b.w-a.w);
     if(gs.length && gs[0].w>=22) return gs[0].c+h.gauss()*4; if(tr>6) return gs.length?gs[0].c:CX; return null; },

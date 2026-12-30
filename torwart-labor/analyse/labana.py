@@ -214,6 +214,7 @@ def shots_table(S):
         xs, orc = S.oracle(x0, t_tap)
         win = np.array([o == 'tor' for o in orc])
         pred = S.replay([x], x0, t_tap, tan=(rel['tan'] if rel else 0.0))[0]
+        pure = S.replay([x], x0, t_tap)[0]            # ohne Streuung und Pfosten-Regel
         t_def, t_gk = S.times(x, x0, t_tap)
         # Lage beim Ankommen
         g_arr = S.at(S.g, t_gk)
@@ -231,7 +232,7 @@ def shots_table(S):
             w_change=(inside['w'] - w_prev) if inside and w_prev is not None else None,
             edge_dist=(min(x - inside['a'], inside['b'] - x) if inside else -min([abs(x - q['a']) for q in gs] + [abs(x - q['b']) for q in gs] + [99])),
             open_at_tap=open_at_tap,
-            win_share=float(win.mean()), any_win=bool(win.any()), pred=pred,
+            pure=pure, win_share=float(win.mean()), any_win=bool(win.any()), pred=pred,
             oracle_xs=xs, oracle_win=win,
             g_arr=g_arr, ad_arr=ad_arr, t_def=t_def, t_gk=t_gk,
             read=bool(rc and rc.get('ret')),

@@ -111,7 +111,7 @@ def rules_html(A, you_rate):
     keys = [k for k in labstats.RULES if ra.get(k) and ra[k][0] is not None]
     keys.sort(key=lambda k: -ra[k][0])
     items = [(labstats.RULES[k], ra[k][0] * 100, BLU) for k in keys]
-    items.append(('Deine echte Quote', you_rate * 100, YEL))
+    items.append(('Du (ohne Pfosten-Regel und Streuung)', A['chance']['pred_goal'] * 100, YEL))
     return html_bars(items, BLU, ' %', maxv=100) + "<p class='mu'>Blau: Trefferquote der Regel über alle Momente, in denen der Ball bereit lag.</p>"
 
 
@@ -139,6 +139,12 @@ def chart_learning(A):
 
 
 # ------------------------------------------------------------------ Texte
+def setup_txt(ss):
+    d = {'learn': 'Lernender Torwart', 'rhythm': 'Rhythmus-Duell'}; p = {.1: 'Auflage ganz links', .3: 'Auflage links ¾', .7: 'Auflage rechts ¾', .9: 'Auflage ganz rechts'}
+    a = sorted({d[s.meta['defense']] for s in ss if s.meta.get('defense') in d} | {p[s.meta['startpos']] for s in ss if s.meta.get('startpos') in p})
+    return ' · '.join(a) + ' · ' if a else ''
+
+
 def insights(A):
     b, c, D = A['basics'], A['chance'], A['D']
     out = []
@@ -152,7 +158,7 @@ def insights(A):
                    f"{oc['late']} dieser {oc['n_cl']} zugestellten Ziele waren höchstens 0,2 s vorher noch offen.")
     # Blick / Reaktion
     if A['lag_ok']:
-        out.append(f"Du zielst nach einem Bild, das etwa <b>{A['lag_peak']} ms alt</b> ist – das ist deine effektive Reaktionszeit inklusive Fingerweg.")
+        out.append(f"Du zielst nach einem Bild, das grob <b>0,1 bis 0,2 s alt</b> ist (Gipfel bei {A['lag_peak']} ms, aber flach). Das ist schnell, vermutlich ahnst du einen Teil der Bewegungen voraus.")
     elif n >= 80 and A['lag_contrast'] < 0.04:
         out.append("Deine Zielwahl hängt <b>kaum</b> mit der aktuellen Lage der Puppen zusammen – du entscheidest eher vorher, wohin es geht.")
     # Treiber
@@ -167,7 +173,7 @@ def insights(A):
             for k in keys:
                 v = bb[k]
                 if k.startswith('Breite'):
-                    parts.append(f"große Lücken (pro Ballbreite mehr {math.exp(v):.1f}-mal so wahrscheinlich gewählt)" if v > 0 else "kleine Lücken (!)")
+                    parts.append("große Lücken" if v > 0 else "kleine Lücken (!)")
                 elif k.startswith('Aufgehen'):
                     parts.append("Lücken, die gerade aufgehen" if v > 0 else "Lücken, die gerade zugehen (!)")
                 elif k in ('Ecke links', 'Ecke rechts'):
@@ -182,6 +188,15 @@ def insights(A):
             out.append("Am stärksten reagierst du auf: " + ', '.join(parts) + '.')
     if n < 80:
         return out
+    zo = A['zones']
+    if zo['n_co'] >= 20 and zo['n_mi'] >= 20:
+        out.append(f"In die Ecken triffst du <b>{pct(zo['g_co'] / zo['n_co'])}</b> ({zo['n_co']} Schüsse), dazwischen nur <b>{pct(zo['g_mi'] / zo['n_mi'])}</b> ({zo['n_mi']} Schüsse).")
+    if zo['post_in'] > 0.1 * b['goals']:
+        out.append(f"<b>{zo['post_in']} deiner {b['goals']} Tore</b> gingen über den Pfosten rein. Das löst im Spiel eine Zufallsregel bei Schüssen ganz außen aus. Unterm Strich verzerrt sie wenig: Ohne sie und ohne Streuung wären {pct(c['pred_goal'])} drin gewesen statt {pct(b['rate'])}.")
+    bo = A['both']
+    if bo['n'] >= 15 and max(bo['L'], bo['R']) > 0.7 * bo['n']:
+        w = 'R' if bo['R'] > bo['L'] else 'L'; ot = 'L' if w == 'R' else 'R'; nm = {'L': 'linke', 'R': 'rechte'}
+        out.append(f"Waren beide Ecken offen, nahmst du <b>{bo[w]} von {bo['n']}</b> Mal die {nm[w]}. Sogar wenn die {nm[ot]} größer war, noch {bo.get(w + '_when' + ot, 0)} von {bo.get('big' + ot, 0)} Mal.")
     # Zielwahl-Gewinn
     if c['aim_gain'] > 0.03:
         out.append(f"Deine Zielwahl bringt dir <b>+{c['aim_gain'] * 100:.0f} Prozentpunkte</b> gegenüber blindem Zielen im selben Moment.")
@@ -196,8 +211,10 @@ def insights(A):
     # Regeln
     ra = A['rules_all']
     best = max((k for k in ra if ra[k][0] is not None), key=lambda k: ra[k][0])
-    if ra[best][0] > b['rate'] + 0.03:
-        out.append(f"Gegen diese Verteidigung wäre die einfache Regel „<b>{labstats.RULES[best]}</b>“ mit {pct(ra[best][0])} besser als deine {pct(b['rate'])}.")
+    if ra[best][0] > c['pred_goal'] + 0.03:
+        out.append(f"Die einfache Regel „<b>{labstats.RULES[best]}</b>“ käme auf {pct(ra[best][0])}, du ohne Pfosten-Regel auf {pct(c['pred_goal'])}.")
+    else:
+        out.append(f"Keine der einfachen Regeln schlägt dich: Die beste („{labstats.RULES[best]}“) käme auf {pct(ra[best][0])}, du ohne Pfosten-Regel auf <b>{pct(c['pred_goal'])}</b>.")
     # Seiten
     s = A['sides']['share']
     top = max(s, key=s.get)
@@ -247,7 +264,7 @@ def build(sessions, title='Stürmer-Bericht', sample_note=None):
         when = when.astimezone()
     h = []
     when_txt = f"{when:%d.%m.%Y, %H:%M}" if len(sessions) == 1 else f"{len(sessions)} Sessions ab {when:%d.%m.%Y}"
-    h.append(f"<h1>{title}</h1><p class='sub'>{when_txt} · {b['difficulty'].capitalize()} · {num(b['play_min'], 0)} min gespielt · {b['n']} Schüsse</p>")
+    h.append(f"<h1>{title}</h1><p class='sub'>{when_txt} · {setup_txt(sessions)}{b['difficulty'].capitalize()} · {num(b['play_min'], 0)} min gespielt · {b['n']} Schüsse</p>")
     if sample_note:
         h.append(f"<p><span class='tag'>Beispiel</span> <span class='mu'>{sample_note}</span></p>")
     h.append(f"<div class='kpi'><div><b>{pct(b['rate'])}</b><span>Trefferquote</span></div><div><b>{b['goals']}</b><span>Tore</span></div>"
