@@ -5,7 +5,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const LAB_VER='lab-3.0';
+const LAB_VER='lab-3.1';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
@@ -62,6 +62,7 @@ updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; const q=ball.
 const SPOS=[[.1,'Ganz links'],[.3,'Links ¾'],[.5,'Mitte'],[.7,'Rechts ¾'],[.9,'Ganz rechts']];
 const BR=window.__mkBrain(window.__PRIOR);
 const LN={ on:false, m:null, key:'0.5', ctx:{pb:null,pr:null}, tap:null, lastG:null, lastR:null, dec:0, ex:0 };
+const RB=window.__ROBOT?window.__mkRobot(window.__ROBOT):null, RL={on:false,m:null};
 function lnStore(){ return lsGet('brain2',{}); }
 const lnKey=sp=>String(sp)+(TP.real?'e':'');
 function lnLoad(sp){ const k=lnKey(sp), st=lnStore()[k]; LN.key=k; LN.m=(st&&st.w&&st.w.length===BR.NF)?st:BR.start(sp); }
@@ -78,19 +79,22 @@ function lnStep(now){
   const F=L.fr, t0=ball.phase==='done'?-(RESET_DELAY-(now-ball.doneAt))/1000:(now-readyStart)/1000;
   const hist=(f,arr,bias)=>dt=>dt<0?past(arr,bias,dt):f(dt);
   const lv=(tempoLvl-1)/11, R=Math.random;
+  const NCA=RL.on?RB.NC:BR.NCAND, rs=()=>({idle:ball.phase==='idle',t:Math.max(0,t0),pause:ball.phase==='done'?Math.max(0,-t0):0,lv,g:goalieX,d:rodX,lg:past(F.g,F.bg,-.25),ld:past(F.d,F.bd,-.25)});
   if(newG){
     const rod=hist(segPos(rrFrom,rrTo,rrDur,rrT-Math.max(0,rodHold),rodX),F.d,F.bd), c=[[rdTo,rdDur,rdHold]], corner=goalieX<GMIN+11||goalieX>GMAX-11;
-    for(let i=1;i<BR.NCAND;i++){ const to=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), df=Math.abs(to-rdFrom)/goalW;
+    for(let i=1;i<NCA;i++){ const to=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), df=Math.abs(to-rdFrom)/goalW;
       c.push([to,Math.max(.336,lerp(.8,.336,lv)*(.55+df*1.05))*(.85+R()*.35),corner?.35+R()*.55:(R()<.4?.12+R()*.4:0)]); }
     // Bewertung bis zum Ende der Fahrt plus typischer naechster Pause, Startpause inklusive
+    if(RL.on){ [rdTo,rdDur,rdHold]=c[RB.pick(RL.m,rs(),true,goalieX,c,{a:rrFrom,b:rrTo,d:rrDur,e:rrT,h:rodHold})]; LN.lastG=rdTo; LN.dec++; } else {
     const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,hist(segPos(rdFrom,to,du,-ho,goalieX),F.g,F.bg),rod));
-    const k=BR.pick(c,sc); [rdTo,rdDur,rdHold]=c[k.i]; LN.lastG=rdTo; LN.dec++; LN.ex+=k.ex;
+    const k=BR.pick(c,sc); [rdTo,rdDur,rdHold]=c[k.i]; LN.lastG=rdTo; LN.dec++; LN.ex+=k.ex; }
   }
   if(newR){
     const gk=hist(segPos(rdFrom,rdTo,rdDur,rdT-Math.max(0,rdHold),goalieX),F.g,F.bg), c=[[rrTo,rrDur,rodHold]];
-    for(let i=1;i<BR.NCAND;i++){ const g=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), to=R()<.5?g:g-S; c.push([to,Math.max(.32,2*Math.abs(to-rrFrom)/VPEAK,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
+    for(let i=1;i<NCA;i++){ const g=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), to=R()<.5?g:g-S; c.push([to,Math.max(.32,2*Math.abs(to-rrFrom)/VPEAK,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
+    if(RL.on){ [rrTo,rrDur,rodHold]=c[RB.pick(RL.m,rs(),false,rodX,c,{a:rdFrom,b:rdTo,d:rdDur,e:rdT,h:rdHold})]; LN.lastR=rrTo; LN.dec++; } else {
     const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,gk,hist(segPos(rrFrom,to,du,-ho,rodX),F.d,F.bd)));
-    const k=BR.pick(c,sc); [rrTo,rrDur,rodHold]=c[k.i]; LN.lastR=rrTo; LN.dec++; LN.ex+=k.ex;
+    const k=BR.pick(c,sc); [rrTo,rrDur,rodHold]=c[k.i]; LN.lastR=rrTo; LN.dec++; LN.ex+=k.ex; }
   }
 }
 function lnTap(tx){                                                              // nur merken, gelernt wird nach dem Ergebnis
@@ -166,10 +170,10 @@ function geometry(){
 /* ---------------- Session ---------------- */
 function startSession(d,opts){
   applySurvival(d);
-  RH.mode=(opts&&opts.rhythms&&opts.rhythms.length)?'rhythm':(opts&&opts.learn?'learn':'survival');
+  RH.mode=(opts&&opts.rhythms&&opts.rhythms.length)?'rhythm':(opts&&opts.robot&&RB?'robot':opts&&opts.learn?'learn':'survival');
   const sp=(opts&&opts.sp!=null)?opts.sp:.5; restX=GL+goalW*sp; nudgeTarget=restX;
   TP.real=!!(opts&&opts.real); TP.t=0;
-  LN.on=RH.mode==='learn'; LN.ctx={pb:null,pr:null}; LN.tap=null; LN.lastG=LN.lastR=null; LN.dec=LN.ex=0; if(LN.on) lnLoad(sp);
+  LN.on=RH.mode==='learn'; LN.ctx={pb:null,pr:null}; LN.tap=null; LN.lastG=LN.lastR=null; LN.dec=LN.ex=0; if(LN.on) lnLoad(sp); RL.on=RH.mode==='robot'; RL.m=RL.on?RB.fresh():null;
   RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0;
   const now=clk();
   L={ id:'s'+Date.now().toString(36), t0:now, wall0:Date.now(), diff:d,
@@ -181,7 +185,7 @@ function startSession(d,opts){
     tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''), ua:navigator.userAgent,
     screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio||1}, settings:settingsSnapshot(), geom:geometry(),
     probes:{on:PR.on,p:PR.p,deltaFr:PR.deltaFr,ramp:PR.ramp,note:'Koeder: eine Luecke wird fuer 1-2 s um deltaFr*Torbreite geweitet'},
-    defense:RH.mode, startpos:sp, brain:LN.on?{ver:BR.ver,start:JSON.parse(JSON.stringify(LN.m))}:null, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound };
+    defense:RH.mode, startpos:sp, brain:LN.on?{ver:BR.ver,start:JSON.parse(JSON.stringify(LN.m))}:RL.on?{ver:RB.ver}:null, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound };
   ev('session_start',{difficulty:DIFFN[d]},now);
   DB.put('sessions',{id:L.id,meta:L.meta,summary:summary(),state:'laeuft',updated:Date.now()}).catch(()=>{});
   resetBall(now);
@@ -289,7 +293,7 @@ updatePuppets=function(dt,now){
   }
   if(PR.appliedG||PR.appliedD){ goalieX-=PR.appliedG; rodX-=PR.appliedD; PR.appliedG=PR.appliedD=0; }
   _updatePuppets(dt,now); goalieX=clamp(goalieX,GKMIN,GKMAX); rodX=clamp(rodX,RDMIN,RDMAX);   // Puffer an der Wand
-  if(L&&!L.ended){ if(LN.on) lnStep(now); probeStep(now); sample(now); }
+  if(L&&!L.ended){ if(LN.on||RL.on) lnStep(now); probeStep(now); sample(now); }
 };
 const _resetBall=resetBall;
 resetBall=function(now){
@@ -305,7 +309,7 @@ shootAt=function(tx,now){
   if(L&&!L.ended&&was==='idle'&&ball.phase==='slide'){
     L.st.tts.push(ball.tShoot||0);
     if(L.cur) L.cur.tap=now;
-    if(LN.on) lnTap(tx);
+    if(LN.on) lnTap(tx); if(RL.on) RB.shot(RL.m,clamp(tx,AIML,AIMR),ball.tShoot||0,past(L.fr.g,L.fr.bg,-.25),past(L.fr.d,L.fr.bd,-.25));
     ev('tap',{n:L.cur?L.cur.n:null,aim:r1(tx),target:r1(ball.targetX),from:r1(ball.slideFrom),tReady:Math.round((ball.tShoot||0)*1000),s:snap(),
               probe:PR.active?{gap:PR.active.gap}:null},now);
     if(PR.plan){ ev('probe_cancel',{n:PR.plan.n,reason:'Schuss vor Koeder'},now); PR.plan=null; }
@@ -343,7 +347,7 @@ recordShot=function(res){
   ev('result',{n:L.cur?L.cur.n:null,res:r,by,bx:r1(ball.x),by_y:r1(ball.y),gi:nearestGapIndex(ball.x),s:snap(),
                rhythm:RH.active?RH.active.rh.id:null});
   lastRead=null;
-  if(LN.on) lnResult(r);
+  if(LN.on) lnResult(r); if(RL.on) RB.result(RL.m,r!=='goal');
   if(RH.mode==='rhythm'){ RH.roundShots++; if(r==='goal') RH.roundGoals++; if(RH.roundShots>=RH.perRound) setTimeout(roundDone,1200); }
   updLabHud();
 };
@@ -432,6 +436,7 @@ const css=`
 .labSeg{display:flex;gap:8px}
 .labSeg button{flex:1;padding:12px 6px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:15px}
 .labPos{gap:5px}.labPos button{padding:11px 2px;font-size:12px}
+#labDefSeg{display:grid;grid-template-columns:1fr 1fr}
 .labSeg button small{display:block;font-weight:500;font-size:11px;color:#8b95a1;margin-top:3px}
 .labSeg button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
 .labRow{display:flex;align-items:center;gap:12px}
@@ -471,7 +476,7 @@ function injectUI(){
     <h1>Torwart-Labor</h1>
     <p class="sub">Mit echten Leonhart-Maßen (Tor 205, Ball 35, Fuß 22 mm). Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
     <div class="labBox"><h3>Verteidigung</h3><div class="labSeg" id="labDefSeg">
-      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="rhythm">Rhythmen<small>selbst / Freunde</small></button></div>
+      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="robot">Trainiert<small>KI, übt gegen dein Ebenbild</small></button><button data-m="rhythm">Rhythmen<small>selbst / Freunde</small></button></div>
       <div id="labLnBox" style="display:none;margin-top:12px"><p class="labNote" id="labLnTxt" style="margin:0 0 8px"></p><button class="labBtn" id="labLnReset">Gelerntes zurücksetzen</button></div>
       <div id="labRhBox" style="display:none;margin-top:12px"><div id="labRhList" class="labList"></div>
         <textarea id="labRhCode" placeholder="Code eines Freundes einfügen (TRH1.…)" style="width:100%;min-height:64px;margin-top:10px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px"></textarea>
@@ -537,7 +542,7 @@ function injectUI(){
   $('labRoundNext').addEventListener('click',nextRound);
   $('labRoundEnd').addEventListener('click',()=>{ $('labRoundOv').classList.remove('on'); endSession(); });
   $('labGo').addEventListener('click',()=>{
-    let opts={learn:selM==='learn'};
+    let opts={learn:selM==='learn',robot:selM==='robot'};
     if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l}; }
     opts.sp=selP; opts.real=!!lsGet('realspeed',true);
     try{ AUDIO.start(); }catch(_){} $('labStart').classList.remove('on'); startSession(selD,opts); });
@@ -572,7 +577,7 @@ function viewBtn(){ if($('labView')) return; const N={normal:'Normal',leicht:'Le
   const w=cv3.parentElement; if(getComputedStyle(w).position==='static') w.style.position='relative';
   VZ.view=K.includes(lsGet('blick','normal'))?lsGet('blick','normal'):'normal'; const sy=()=>{ b.textContent='Blick: '+N[VZ.view]; b.style.top=(cv3.offsetTop+cv3.offsetHeight-40)+'px'; };
   b.onclick=()=>{ VZ.setView(K[(K.indexOf(VZ.view)+1)%K.length]); lsSet('blick',VZ.view); sy(); }; w.appendChild(b); sy(); }
-function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':(LN.on?'Lernend':DIFFL[L.diff])):''; labFit(); viewBtn(); updLabHud(); }
+function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':(LN.on?'Lernend':RL.on?'Trainiert':DIFFL[L.diff])):''; labFit(); viewBtn(); updLabHud(); }
 function updLabHud(){ if(!L) return; const s=Math.floor(L.playMs/1000); $('labClock').innerHTML=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'<br>'+(L.st.goals+L.st.saveG+L.st.saveD+L.st.savePost+L.st.saveRead)+' Schüsse'; }
 function tick(){ if(!L||L.ended) return; updLabHud(); setTimeout(tick,500); }
 
@@ -583,7 +588,7 @@ async function refreshList(){
   const el=$('labList');
   if(!all.length){ el.innerHTML='<div class="labNote">Noch keine.</div>'; return; }
   el.innerHTML=all.map(s=>{ const m=s.summary||{}; const st=s.meta&&s.meta.settings||{};
-    return `<div class="it" data-id="${s.id}"><div class="tx"><b>${fmtDate(new Date(s.meta.start).getTime())}</b> · ${({learn:'Lernend · ',rhythm:'Duell · '})[s.meta.defense]||''}${DIFFL[st.chDiff]||''}${s.state==='laeuft'?' · <span style="color:#ffcf66">unterbrochen</span>':''}<br>
+    return `<div class="it" data-id="${s.id}"><div class="tx"><b>${fmtDate(new Date(s.meta.start).getTime())}</b> · ${({learn:'Lernend · ',robot:'Trainiert · ',rhythm:'Duell · '})[s.meta.defense]||''}${DIFFL[st.chDiff]||''}${s.state==='laeuft'?' · <span style="color:#ffcf66">unterbrochen</span>':''}<br>
       <small>${m.shots||0} Schüsse · ${m.rate!=null?Math.round(m.rate)+' %':'–'} Tore · ${Math.round((m.playSec||0)/60)} min</small></div>
       <button class="labBtn" data-x="exp">Export</button><button class="labBtn" data-x="del" style="padding:10px">✕</button></div>`; }).join('');
   el.querySelectorAll('.it').forEach(it=>{

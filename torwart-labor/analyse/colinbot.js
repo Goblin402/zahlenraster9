@@ -12,3 +12,6 @@ window.__mkColin=function(M){
       e[i]=Math.exp(u); Z+=e[i]; }
     let r=h.rnd()*Z-1; if(r<0) return null; for(let i=0;i<NB;i++){ r-=e[i]; if(r<=0||i===NB-1){ last=i; gb=goals; const O=M.off[i], f=X[i]+(O.length?O[Math.floor(h.rnd()*O.length)]:0); return AIML+(AIMR-AIML)*clamp(f,0,1); } } };
 };
+
+window.__bots.nurMitte=(tr,h)=>{ let p=h.plan(); if(!p){ p={at:.4+h.rnd()*2.2}; h.plan(p); } return tr>=p.at?CX+h.gauss()*6:null; };
+window.__bots.nurLinks=(tr,h)=>{ let p=h.plan(); if(!p){ p={at:.4+h.rnd()*2.2}; h.plan(p); } return tr>=p.at?AIML:null; };

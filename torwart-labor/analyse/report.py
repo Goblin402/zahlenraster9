@@ -140,7 +140,7 @@ def chart_learning(A):
 
 # ------------------------------------------------------------------ Texte
 def setup_txt(ss):
-    d = {'learn': 'Lernender Torwart', 'rhythm': 'Rhythmus-Duell'}; p = {.1: 'Auflage ganz links', .3: 'Auflage links ¾', .7: 'Auflage rechts ¾', .9: 'Auflage ganz rechts'}
+    d = {'learn': 'Lernender Torwart', 'robot': 'Trainierter Torwart', 'rhythm': 'Rhythmus-Duell'}; p = {.1: 'Auflage ganz links', .3: 'Auflage links ¾', .7: 'Auflage rechts ¾', .9: 'Auflage ganz rechts'}
     a = sorted({d[s.meta['defense']] for s in ss if s.meta.get('defense') in d} | {p[s.meta['startpos']] for s in ss if s.meta.get('startpos') in p})
     if any((s.set.get('speeds') or {}).get('real') for s in ss):
         a.append('Echtes Balltempo')
@@ -268,7 +268,7 @@ def build(sessions, title='Stürmer-Bericht', sample_note=None):
     when_txt = f"{when:%d.%m.%Y, %H:%M}" if len(sessions) == 1 else f"{len(sessions)} Sessions ab {when:%d.%m.%Y}"
     h.append(f"<h1>{title}</h1><p class='sub'>{when_txt} · {setup_txt(sessions)}{b['difficulty'].capitalize()} · {num(b['play_min'], 0)} min gespielt · {b['n']} Schüsse</p>")
     if sample_note:
-        h.append(f"<p><span class='tag'>Beispiel</span> <span class='mu'>{sample_note}</span></p>")
+        h.append(f"<p><span class='tag'>Hinweis</span> <span class='mu'>{sample_note}</span></p>")
     h.append(f"<div class='kpi'><div><b>{pct(b['rate'])}</b><span>Trefferquote</span></div><div><b>{b['goals']}</b><span>Tore</span></div>"
              f"<div><b>{num(b['tready_med'])} s</b><span>Zeit bis Schuss (Median)</span></div>"
              f"<div><b>{b['save_gk'] + b['save_read'] + b['save_post']}</b><span>Torwart hält</span></div><div><b>{b['save_def']}</b><span>Zweierreihe hält</span></div>"

@@ -18,8 +18,8 @@ window.__sim = async function(opt){
   let plan=null, lastReady=-1;
   __lab.PR.on=!!opt.probes; try{ localStorage.setItem('tlab_probes',JSON.stringify(!!opt.probes)); }catch(_){}
   last=SIM.t;
-  __lab.startSession(opt.diff==null?1:opt.diff, Object.assign({learn:!!opt.learn,sp:opt.sp==null?.5:opt.sp,real:!!opt.real},opt.rhythms?{rhythms:opt.rhythms}:{}));
-  if(!opt.learn){ __lab.PR.on=!!opt.probes; if(__lab.L) __lab.L.meta.probes.on=!!opt.probes; }
+  __lab.startSession(opt.diff==null?1:opt.diff, Object.assign({learn:!!opt.learn,robot:!!opt.robot,sp:opt.sp==null?.5:opt.sp,real:!!opt.real},opt.rhythms?{rhythms:opt.rhythms}:{}));
+  if(!opt.learn&&!opt.robot){ __lab.PR.on=!!opt.probes; if(__lab.L) __lab.L.meta.probes.on=!!opt.probes; }
   for(let k=0;k<steps;k++){
     SIM.t+=dt;
     hist.push(state()); if(hist.length>120) hist.shift();

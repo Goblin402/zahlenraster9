@@ -5,7 +5,7 @@ lab = pathlib.Path(sys.argv[3] if len(sys.argv) > 3 else '/home/claude/tf/lab.js
 out_path = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else '/home/claude/zahlenraster9/torwart-labor.html')
 if TITLE_LAB := (len(sys.argv) <= 3):
     d = pathlib.Path('/home/claude/tf')
-    lab = (d / 'brain.js').read_text(encoding='utf-8') + '\nwindow.__PRIOR=' + (d / 'prior.json').read_text().strip() + ';\n' + lab
+    lab = (d / 'robot.js').read_text(encoding='utf-8') + '\nwindow.__ROBOT=' + ((d / 'robot.json').read_text().strip() if (d / 'robot.json').exists() else 'null') + ';\n' + (d / 'brain.js').read_text(encoding='utf-8') + '\nwindow.__PRIOR=' + (d / 'prior.json').read_text().strip() + ';\n' + lab
 TITLE = sys.argv[4] if len(sys.argv) > 4 else 'Torwart-Labor'
 
 def rep(s, old, new, count=1):
