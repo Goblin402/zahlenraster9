@@ -159,7 +159,7 @@ function settingsSnapshot(){
            speeds:{ tempoPx:tempoPx(), sidePx:TP.real?TP.vp:_sidePx(), shotPx:shotPx(), sideAcc:TP.real?TP.acc:null, minSlide:TP.real?TP.min:0, real:TP.real } };
 }
 function geometry(){
-  return { real:1, aimL:AIML, aimR:AIMR, foot:FOOT, cover:COVER, vpeak:VPEAK, unitsPerMm:UMM, GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
+  return { real:2, aimL:AIML, aimR:AIMR, foot:FOOT, cover:COVER, vpeak:VPEAK, unitsPerMm:UMM, GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
            gapXs:gapXs.slice(), restX, note:'Feldeinheiten der TFoos-Physik; Torbreite = goalW. Zweierreihe: rechte Puppe = d1 + S.' };
 }
 

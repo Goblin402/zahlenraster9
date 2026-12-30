@@ -24,7 +24,9 @@ def real(s):
     a = s.index("  const edge=0.06*goalW; let side=0;"); b = s.index("/* Wer stur auf dieselbe Luecke", a); s = s[:a] + "}\n" + s[b:]
     r("const p=Math.min(cap,(n-1)*(outer?0.10:0.075));\n  return Math.random()<p;", "return false;   /* echte Physik: gehalten wird nur, was die Puppe beruehrt */")
     r("if(ball.forcePost){ postHit(ball.forcePost<0?'L':'R',now); } else if(ball.x<GL||ball.x>GR){ postHit(ball.x<GL?'L':'R',now); }",
-      "if((ball.x<AIML-.01||ball.x>AIMR+.01) && Math.abs(effGoalie()-ball.x)>=goalieHalf){ postHit(ball.x<CX?'L':'R',now); }")
+      "if((ball.x<AIML-.01||ball.x>AIMR+.01) && Math.abs(effGoalie()-clamp(ball.x,AIML,AIMR))>=goalieHalf){ postHit(ball.x<CX?'L':'R',now); }")
+    # Spalt zwischen Fuss und Pfosten: wo der Ball nicht durchpasst, ist er gehalten (Ballmitte zaehlt hoechstens bis zur Pfostengrenze)
+    r("if(Math.abs(effGoalie()-ball.x)<goalieHalf || _rs){", "if(Math.abs(effGoalie()-clamp(ball.x,AIML,AIMR))<goalieHalf || _rs){")
     a = s.index("function postHit(side,now){"); b = s.index("function resetBall(now){", a)
     s = s[:a] + """function postHit(side,now){ ball.posted=1;
   /* Ball trifft die Pfostenkante. Streift er sie nur (Mitte > 0,61 Radien innen), rutscht er rein, sonst prallt er raus. */

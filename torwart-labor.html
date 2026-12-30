@@ -6264,11 +6264,11 @@ function updateBall(dt,now){
     if(kickAnim>0) kickAnim=Math.max(0,kickAnim-dt); shooterX=moveTo(shooterX,restX,sidePx()*1.1+140,dt); ball.y-=shotPx()*dt; ball.x=clamp(ball.x+(ball.shotTan||0)*shotPx()*dt, GL-60, GR+60);
     if(!ball.defChecked && ball.y<=yDef){ ball.defChecked=true;
       if(Math.abs(effDef()-ball.x)<defHalf){ ball.result='save';saves++;streak=0;recordShot('save'); if(typeof AUDIO!=='undefined')AUDIO.save(); HAPTIC.fail(); chRes('save'); score();ball.phase='done';ball.doneAt=now;ball.y=yDef;return; } }
-    if(ball.y<=yGoalie){ if((ball.x<AIML-.01||ball.x>AIMR+.01) && Math.abs(effGoalie()-ball.x)>=goalieHalf){ postHit(ball.x<CX?'L':'R',now); }
+    if(ball.y<=yGoalie){ if((ball.x<AIML-.01||ball.x>AIMR+.01) && Math.abs(effGoalie()-clamp(ball.x,AIML,AIMR))>=goalieHalf){ postHit(ball.x<CX?'L':'R',now); }
       else { const _gi=nearestGapIndex(ball.x);
         const _rs=(Math.abs(effGoalie()-ball.x)<goalieHalf*2.4) && readSave(_gi);
         if(_rs){ goalieX=clamp(ball.x-goalieHalf*0.15,GL,GR-OFFSET); goalieTarget=goalieX; }
-        if(Math.abs(effGoalie()-ball.x)<goalieHalf || _rs){GAPHIST.push(_gi); if(GAPHIST.length>12)GAPHIST.shift();
+        if(Math.abs(effGoalie()-clamp(ball.x,AIML,AIMR))<goalieHalf || _rs){GAPHIST.push(_gi); if(GAPHIST.length>12)GAPHIST.shift();
           ball.result='save';saves++;streak=0;recordShot('save'); if(typeof AUDIO!=='undefined')AUDIO.save(); HAPTIC.fail(); chRes('save');}
         else {GAPHIST.push(_gi); if(GAPHIST.length>12)GAPHIST.shift(); ball.result='goal';goals++;streak++; if(streak>best){best=streak;saveBest();} fxHit(); chRes('goal'); recordShot('goal'); if(typeof AUDIO!=='undefined')AUDIO.goal();
         shotGapX=ball.x; const lMan=rodX,rMan=rodX+S; nearDefLeft=Math.abs(lMan-shotGapX)<=Math.abs(rMan-shotGapX);
@@ -8140,7 +8140,7 @@ function settingsSnapshot(){
            speeds:{ tempoPx:tempoPx(), sidePx:TP.real?TP.vp:_sidePx(), shotPx:shotPx(), sideAcc:TP.real?TP.acc:null, minSlide:TP.real?TP.min:0, real:TP.real } };
 }
 function geometry(){
-  return { real:1, aimL:AIML, aimR:AIMR, foot:FOOT, cover:COVER, vpeak:VPEAK, unitsPerMm:UMM, GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
+  return { real:2, aimL:AIML, aimR:AIMR, foot:FOOT, cover:COVER, vpeak:VPEAK, unitsPerMm:UMM, GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
            gapXs:gapXs.slice(), restX, note:'Feldeinheiten der TFoos-Physik; Torbreite = goalW. Zweierreihe: rechte Puppe = d1 + S.' };
 }
 

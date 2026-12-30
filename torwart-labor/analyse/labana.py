@@ -161,13 +161,14 @@ class Session:
                 if gl.any():
                     if G.get('real'):
                         d = np.minimum(bx - G['postL'], G['postR'] - bx)
-                        outside = gl & (d <= 0.612 * G['BALLR']) & (np.abs(g - bx) >= G['goalieHalf'])
+                        bc = np.clip(bx, G['aimL'], G['aimR']) if G.get('real') >= 2 else bx     # ab real 2: Ball passt nicht durch den Spalt am Pfosten
+                        outside = gl & (d <= 0.612 * G['BALLR']) & (np.abs(g - bc) >= G['goalieHalf'])
                     else:
                         outside = gl & ((bx < G['GL']) | (bx > G['GR']))
                     out[outside] = 'aus'
                     phase[outside] = 2
                     rest = gl & ~outside
-                    save = rest & (np.abs(g - bx) < G['goalieHalf'])
+                    save = rest & (np.abs(g - (np.clip(bx, G['aimL'], G['aimR']) if (G.get('real') or 0) >= 2 else bx)) < G['goalieHalf'])
                     out[save] = 'gk'
                     phase[save] = 2
                     gol = rest & ~save
