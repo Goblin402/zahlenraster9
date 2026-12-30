@@ -1,0 +1,539 @@
+/* =====================================================================
+   TORWART-LABOR – Aufzeichnung fuer die Stuermer-Analyse
+   Basis: unveraenderter TFoos-Spielcode (1.1 / Build 4). Dieses Skript
+   haengt sich nur an: Survival-Werte setzen, mitschreiben, exportieren.
+   ===================================================================== */
+(function(){
+'use strict';
+const LAB_VER='lab-1.0';
+const SCHEMA='tfoos-lab/1';
+const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
+const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
+const SHOT_CLOCK=15;              // s pro Versuch, wie in Survival
+const FRAME_MS=1000/60;           // Aufzeichnung mit bis zu 60 Bildern pro Sekunde
+const FLUSH_MS=10000;             // alle 10 s sichern
+const PH={idle:0,slide:1,shoot:2,bounce:3,done:4,hold:5};
+const $=id=>document.getElementById(id);
+const clk=()=>performance.now();
+const r1=v=>Math.round(v*10)/10, i10=v=>Math.round(v*10);
+const lsGet=(k,d)=>{ try{ const v=localStorage.getItem('tlab_'+k); return v==null?d:JSON.parse(v); }catch(_){ return d; } };
+const lsSet=(k,v)=>{ try{ localStorage.setItem('tlab_'+k,JSON.stringify(v)); }catch(_){} };
+
+/* ---------------- IndexedDB ---------------- */
+const DB={ db:null,
+  open(){ if(this.db) return Promise.resolve(this.db);
+    return new Promise((res,rej)=>{ const q=indexedDB.open('torwartlabor',1);
+      q.onupgradeneeded=()=>{ const d=q.result;
+        if(!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions',{keyPath:'id'});
+        if(!d.objectStoreNames.contains('chunks')) d.createObjectStore('chunks',{keyPath:['sid','k']}); };
+      q.onsuccess=()=>{ this.db=q.result; res(this.db); }; q.onerror=()=>rej(q.error); }); },
+  tx(store,mode,fn){ return this.open().then(d=>new Promise((res,rej)=>{ const t=d.transaction(store,mode);
+      const r=fn(t.objectStore(store)); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); })); },
+  put(store,v){ return this.tx(store,'readwrite',s=>s.put(v)); },
+  all(store){ return this.open().then(d=>new Promise((res,rej)=>{ const out=[]; const t=d.transaction(store,'readonly');
+      const c=t.objectStore(store).openCursor(); c.onsuccess=()=>{ const cu=c.result; if(cu){ out.push(cu.value); cu.continue(); } else res(out); };
+      c.onerror=()=>rej(c.error); })); },
+  chunksOf(sid){ return this.open().then(d=>new Promise((res,rej)=>{ const out=[]; const t=d.transaction('chunks','readonly');
+      const c=t.objectStore('chunks').openCursor(IDBKeyRange.bound([sid,0],[sid,1e9])); c.onsuccess=()=>{ const cu=c.result; if(cu){ out.push(cu.value); cu.continue(); } else res(out); };
+      c.onerror=()=>rej(c.error); })); },
+  del(sid){ return this.open().then(d=>new Promise((res,rej)=>{ const t=d.transaction(['sessions','chunks'],'readwrite');
+      t.objectStore('sessions').delete(sid); t.objectStore('chunks').delete(IDBKeyRange.bound([sid,0],[sid,1e9]));
+      t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); })); }
+};
+
+/* ---------------- Zustand ---------------- */
+let L=null;                       // laufende Session
+const PR={ on:false, p:1/3, deltaFr:0.12, ramp:0.25, plan:null, active:null, appliedG:0, appliedD:0 };
+/* Rhythmus-Duell: Verteidigung kommt aus dem Rhythmus-Editor (eigene oder Code von Freunden) */
+const RH={ mode:'survival', list:[], queue:[], active:null, perRound:5, roundShots:0, roundGoals:0 };
+function rhList(){ try{ return JSON.parse(localStorage.getItem('trhy_list')||'[]'); }catch(_){ return []; } }
+function rhSave(r){ const l=rhList().filter(x=>x.id!==r.id); l.unshift(r); try{ localStorage.setItem('trhy_list',JSON.stringify(l.slice(0,60))); }catch(_){} }
+function decodeRh(code){
+  code=(code||'').trim(); const m=code.match(/TRH1\.([^.\s]*)\.([A-Za-z0-9_-]+)/); if(!m) throw new Error('kein Code');
+  const name=decodeURIComponent(m[1]); let b=m[2].replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+  const st=atob(b), by=[...st].map(c=>c.charCodeAt(0));
+  const r16=o=>{ let v=(by[o]<<8)|by[o+1]; if(v>32767) v-=65536; return v; };
+  const n=r16(0); let g=r16(2), d=r16(4); const t=[0], G=[g*10], D=[d*10];
+  for(let k=1;k<n;k++){ const dg=by[6+(k-1)*2], dd=by[7+(k-1)*2]; g+=(dg>127?dg-256:dg); d+=(dd>127?dd-256:dd);
+    t.push(Math.round(k*1000/30)); G.push(g*10); D.push(d*10); }
+  return { id:'r'+Date.now().toString(36), name, created:Date.now(), imported:true, dur:t[t.length-1]/1000, t, g:G, d:D };
+}
+function rhPos(rh,ms){ const T=rh.t; let lo=0, hi=T.length-1;
+  if(ms<=T[0]) return [rh.g[0]/10,rh.d[0]/10]; if(ms>=T[hi]) return [rh.g[hi]/10,rh.d[hi]/10];
+  while(hi-lo>1){ const m=(lo+hi)>>1; if(T[m]<=ms) lo=m; else hi=m; }
+  const u=(ms-T[lo])/Math.max(1,T[hi]-T[lo]); return [(rh.g[lo]+(rh.g[hi]-rh.g[lo])*u)/10,(rh.d[lo]+(rh.d[hi]-rh.d[lo])*u)/10]; }
+function rhNext(){ if(!RH.queue.length){ RH.queue=RH.list.slice(); for(let i=RH.queue.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [RH.queue[i],RH.queue[j]]=[RH.queue[j],RH.queue[i]]; } }
+  return RH.queue.shift(); }
+
+function newFrames(){ return {t:[],g:[],d:[],bx:[],by:[],ph:[],pg:[],pd:[],bg:[],bd:[]}; }
+function relT(now){ return L?Math.round((now-L.t0)*10)/10:0; }
+function ev(type,o,now){ if(!L) return; const e=Object.assign({t:relT(now==null?clk():now),type},o||{}); L.ev.push(e); return e; }
+
+/* Lage der Puppen und Luecken (Ballmitte frei zwischen Pfosten und Puppen) */
+function freeGaps(g,ad){
+  const blocks=[[g-goalieHalf,g+goalieHalf],[ad-defHalf,ad+defHalf]].sort((a,b)=>a[0]-b[0]);
+  const out=[]; let x=GL;
+  for(const b of blocks){ if(b[0]>x) out.push([x,Math.min(b[0],GR)]); x=Math.max(x,b[1]); if(x>=GR) break; }
+  if(x<GR) out.push([x,GR]);
+  return out.filter(iv=>iv[1]-iv[0]>0.5).map(iv=>[r1(iv[0]),r1(iv[1])]);
+}
+function velOf(arr){ const F=L.fr, n=F.t.length; if(n<4) return 0;
+  const a=n-1, b=Math.max(0,n-4), dt=(F.t[a]-F.t[b])/1000; return dt>0?r1((arr[a]-arr[b])/10/dt):0; }
+function snap(){
+  const g=effGoalie(), d1=rodX+biasD, ad=effDef();
+  return { g:r1(g), d1:r1(d1), d2:r1(d1+S), ad:r1(ad), gv:L?velOf(L.fr.g):0, dv:L?velOf(L.fr.d):0,
+           gaps:freeGaps(g,ad), pr:PR.active?PR.active.gap:null };
+}
+
+/* ---------------- Survival-Bedingungen ---------------- */
+function applySurvival(d){
+  try{ if(CH.active) chQuit(false); }catch(_){}
+  chDiff=d; tempoLvl=DIFF_TEMPO[d]; crDiff=DIFF_CR[d];
+  gameMode='keeper'; try{ setView('td'); }catch(_){ view='td'; }
+  setModeRaw('randomD');
+  tlMin=0; tlMax=SHOT_CLOCK;
+  sideLvl=5; shotLvl=5; spreadOn=true; controlMode='tap'; gapMode='open'; smartReact=false;
+  biasG=biasD=biasGT=biasDT=0; pending=null;
+  goals=0; saves=0; missed=0; streak=0; try{ shots.length=0; GAPHIST.length=0; }catch(_){}
+  score();
+  try{ updVis(); }catch(_){}
+}
+function settingsSnapshot(){
+  return { chDiff, difficulty:DIFFN[chDiff], tempoLvl, crDiff, mode, sideLvl, shotLvl, spreadOn, controlMode, gapMode,
+           smartReact, tlMin, tlMax, resetDelayMs:RESET_DELAY,
+           speeds:{ tempoPx:tempoPx(), sidePx:sidePx(), shotPx:shotPx() } };
+}
+function geometry(){
+  return { GL, GR, goalW, CX, goalieHalf, defHalf, S, OFFSET, stackMin, BALLR, yGoalie, yDef, yBar, goalTop, goalBottom,
+           gapXs:gapXs.slice(), restX, note:'Feldeinheiten der TFoos-Physik; Torbreite = goalW. Zweierreihe: rechte Puppe = d1 + S.' };
+}
+
+/* ---------------- Session ---------------- */
+function startSession(d,opts){
+  applySurvival(d);
+  RH.mode=(opts&&opts.rhythms&&opts.rhythms.length)?'rhythm':'survival';
+  RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0;
+  const now=clk();
+  L={ id:'s'+Date.now().toString(36), t0:now, wall0:Date.now(), diff:d,
+      fr:newFrames(), ev:[], n:0, lastF:-1e9, chunk:0, flF:0, flE:0, lastFlush:now,
+      lastMissed:0, lastDefChecked:false, lastActiveDef:null, lastOrder:null, ended:false, playMs:0,
+      cur:null, st:{shots:0,goals:0,saveG:0,saveD:0,savePost:0,saveRead:0,timeouts:0,tts:[]} };
+  PR.on=RH.mode==='survival' && !!lsGet('probes',false); PR.plan=null; PR.active=null; PR.appliedG=PR.appliedD=0;
+  L.meta={ schema:SCHEMA, lab:LAB_VER, tfoos:'1.1 (4)', id:L.id, start:new Date(L.wall0).toISOString(),
+    tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''), ua:navigator.userAgent,
+    screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio||1}, settings:settingsSnapshot(), geom:geometry(),
+    probes:{on:PR.on,p:PR.p,deltaFr:PR.deltaFr,ramp:PR.ramp,note:'Koeder: eine Luecke wird fuer 1-2 s um deltaFr*Torbreite geweitet'},
+    defense:RH.mode, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound };
+  ev('session_start',{difficulty:DIFFN[d]},now);
+  DB.put('sessions',{id:L.id,meta:L.meta,summary:summary(),state:'laeuft',updated:Date.now()}).catch(()=>{});
+  resetBall(now);
+  paused=false; readyStart=now;
+  showGame(true);
+  tick();
+}
+function endSession(){
+  if(!L||L.ended) return; L.ended=true;
+  ev('session_end',{});
+  paused=true;
+  return flush(true).then(()=>{ const s=L; showEnd(s); });
+}
+function summary(){
+  if(!L) return null; const st=L.st, sh=st.goals+st.saveG+st.saveD+st.savePost+st.saveRead;
+  const tts=st.tts.slice().sort((a,b)=>a-b);
+  return { shots:sh, goals:st.goals, savesGoalie:st.saveG, savesDef:st.saveD, savesPost:st.savePost, savesRead:st.saveRead,
+           timeouts:st.timeouts, rate:sh?Math.round(st.goals/sh*1000)/10:null,
+           medianTimeToShot:tts.length?r1(tts[Math.floor(tts.length/2)]):null,
+           playSec:Math.round(L.playMs/1000), difficulty:DIFFN[L.diff] };
+}
+
+/* ---------------- Aufzeichnung pro Bild ---------------- */
+function sample(now){
+  if(!L||L.ended) return;
+  if(ball.phase==='idle' && now-L.lastF<FRAME_MS-1) return;   // waehrend eines Schusses jedes Bild, sonst bis 60/s
+  if(L.lastF>0){ const dt=now-L.lastF; if(dt<500) L.playMs+=dt; }
+  L.lastF=now;
+  const F=L.fr;
+  F.t.push(relT(now)); F.g.push(i10(goalieX)); F.d.push(i10(rodX));
+  F.bg.push(i10(biasG)); F.bd.push(i10(biasD));
+  F.bx.push(i10(ball.x)); F.by.push(i10(ball.y)); F.ph.push(PH[ball.phase]!=null?PH[ball.phase]:9);
+  F.pg.push(i10(PR.appliedG)); F.pd.push(i10(PR.appliedD));
+  /* Zweierreihe: welche Puppe steht im Tor? Wechsel = Puppe faehrt von aussen rein */
+  const l=rodX, r=rodX+S, act=(effDef()===l+biasD)?'L':'R';
+  if(L.lastActiveDef && act!==L.lastActiveDef) ev('def_switch',{from:L.lastActiveDef,to:act,d1:r1(l)},now);
+  L.lastActiveDef=act;
+  /* Kreuzen: Torwart und aktiver Verteidiger tauschen die Reihenfolge */
+  const ord=(effGoalie()<effDef())?'GD':'DG';
+  if(L.lastOrder && ord!==L.lastOrder) ev('cross',{order:ord,g:r1(effGoalie()),ad:r1(effDef()),gv:velOf(F.g),dv:velOf(F.d)},now);
+  L.lastOrder=ord;
+  /* Ball an der Zweierreihe vorbei */
+  if(ball.defChecked && !L.lastDefChecked && L.cur) ev('pass_def',{n:L.cur.n,bx:r1(ball.x),s:snap()},now);
+  L.lastDefChecked=!!ball.defChecked;
+  /* Zeit abgelaufen (Survival-Uhr) */
+  if(missed>L.lastMissed){ L.lastMissed=missed; L.st.timeouts++;
+    ev('timeout',{n:L.cur?L.cur.n:null,rhythm:RH.active?RH.active.rh.id:null},readyStart);
+    if(RH.mode==='rhythm'){ RH.roundShots++; if(RH.roundShots>=RH.perRound){ setTimeout(roundDone,300); } }
+    newAttempt(readyStart); }
+  if(now-L.lastFlush>FLUSH_MS) flush(false);
+}
+
+/* ---------------- Koeder-Luecken ---------------- */
+function planProbe(now){
+  PR.plan=null;
+  if(!PR.on) return;
+  if(Math.random()<PR.p){
+    PR.plan={ at:now+(500+Math.random()*4000), hold:1000+Math.random()*1000, gap:['L','M','R'][Math.floor(Math.random()*3)], n:L.cur.n };
+    ev('probe_plan',{n:L.cur.n,inMs:Math.round(PR.plan.at-now),holdMs:Math.round(PR.plan.hold),gap:PR.plan.gap},now);
+  } else ev('probe_plan',{n:L.cur.n,none:true},now);
+}
+function probeStep(now){
+  let og=0, od=0;
+  if(PR.plan && !PR.active && now>=PR.plan.at && ball.phase==='idle'){
+    const g=effGoalie(), ad=effDef(), D=PR.deltaFr*goalW, gLeft=g<ad;
+    let dg=0, dd=0;
+    if(PR.plan.gap==='L'){ if(gLeft) dg=D; else dd=D; }
+    else if(PR.plan.gap==='R'){ if(gLeft) dd=-D; else dg=-D; }
+    else { if(gLeft){ dg=-D/2; dd=D/2; } else { dd=-D/2; dg=D/2; } }
+    PR.active={ t0:now, hold:PR.plan.hold, gap:PR.plan.gap, dg, dd, n:PR.plan.n };
+    ev('probe_on',{n:PR.plan.n,gap:PR.plan.gap,dg:r1(dg),dd:r1(dd),s:snap()},now);
+    PR.plan=null;
+  }
+  if(PR.active){
+    const a=PR.active, el=(now-a.t0)/1000, tot=a.hold/1000+2*PR.ramp;
+    let k=el<PR.ramp?el/PR.ramp:(el>tot-PR.ramp?(tot-el)/PR.ramp:1); k=clamp(k,0,1); k=easeIO(k);
+    og=a.dg*k; od=a.dd*k;
+    const gx=clamp(goalieX+og,GL,GR); og=gx-goalieX;
+    if(el>=tot){ ev('probe_off',{n:a.n},now); PR.active=null; og=od=0; }
+  }
+  goalieX+=og; rodX+=od; PR.appliedG=og; PR.appliedD=od;
+}
+
+/* ---------------- Versuche ---------------- */
+function newAttempt(now){
+  if(!L) return; L.n++; L.cur={n:L.n,t:now};
+  if(RH.mode==='rhythm'){
+    const rh=rhNext(); RH.active={rh,t0:now}; tlMax=Math.min(SHOT_CLOCK,Math.max(1,rh.dur));
+    const p=rhPos(rh,0); goalieX=p[0]; rodX=p[1];
+    ev('rhythm',{n:L.n,id:rh.id,name:rh.name,dur:rh.dur},now);
+  }
+  ev('ready',{n:L.n,s:snap()},now);
+  if(PR.active){ ev('probe_off',{n:PR.active.n,reason:'neuer Versuch'},now); PR.active=null; }
+  planProbe(now);
+}
+
+/* ---------------- Haken ins Spiel ---------------- */
+const _updatePuppets=updatePuppets;
+updatePuppets=function(dt,now){
+  if(L&&!L.ended&&RH.mode==='rhythm'){
+    if(RH.active && ball.phase!=='done'){ const p=rhPos(RH.active.rh,now-RH.active.t0); goalieX=p[0]; rodX=p[1]; }
+    sample(now); return;
+  }
+  if(PR.appliedG||PR.appliedD){ goalieX-=PR.appliedG; rodX-=PR.appliedD; PR.appliedG=PR.appliedD=0; }
+  _updatePuppets(dt,now);
+  if(L&&!L.ended){ probeStep(now); sample(now); }
+};
+const _resetBall=resetBall;
+resetBall=function(now){
+  /* mindestens 2 s nach dem Schuss, erst dann liegt der Ball wieder bereit und die Uhr startet */
+  if(L&&!L.ended&&ball.phase==='done'&&now-ball.doneAt<RESET_DELAY) return;
+  _resetBall(now);
+  if(L&&!L.ended) newAttempt(now);
+};
+const _shootAt=shootAt;
+shootAt=function(tx,now){
+  const was=ball.phase; _shootAt(tx,now);
+  if(L&&!L.ended&&was==='idle'&&ball.phase==='slide'){
+    L.st.tts.push(ball.tShoot||0);
+    if(L.cur) L.cur.tap=now;
+    ev('tap',{n:L.cur?L.cur.n:null,aim:r1(tx),target:r1(ball.targetX),from:r1(ball.slideFrom),tReady:Math.round((ball.tShoot||0)*1000),s:snap(),
+              probe:PR.active?{gap:PR.active.gap}:null},now);
+    if(PR.plan){ ev('probe_cancel',{n:PR.plan.n,reason:'Schuss vor Koeder'},now); PR.plan=null; }
+  }
+};
+const _commitShot=commitShot;
+commitShot=function(dir,lf){
+  _commitShot(dir,lf);
+  if(L&&!L.ended) ev('release',{n:L.cur?L.cur.n:null,x:r1(ball.targetX),tan:Math.round((ball.shotTan||0)*10000)/10000,forcePost:ball.forcePost||0,s:snap()});
+};
+let lastRead=null;
+const _readSave=readSave;
+readSave=function(gi){
+  const n=gapStreak(gi), ret=_readSave(gi);
+  lastRead={gi,n,ret,phys:Math.abs(effGoalie()-ball.x)<goalieHalf};
+  if(L&&!L.ended) ev('read_check',{n:L.cur?L.cur.n:null,gi,streak:n,ret,phys:lastRead.phys});
+  return ret;
+};
+const _postHit=postHit;
+postHit=function(side,now){
+  if(L&&!L.ended) ev('post',{n:L.cur?L.cur.n:null,side,bx:r1(ball.x),g:r1(effGoalie())},now);
+  return _postHit(side,now);
+};
+const _recordShot=recordShot;
+recordShot=function(res){
+  const r=res||ball.result;
+  _recordShot(res);
+  if(!L||L.ended||!r) return;
+  let by='goalie';
+  if(r==='goal') by=ball.posted?'post_in':'open';
+  else if(ball.y>(yGoalie+yDef)/2) by='def';                 // an der Zweierreihe gehalten (Ball noch weit vor der Torlinie)
+  else if(ball.posted) by='post';
+  else if(lastRead&&lastRead.ret&&!lastRead.phys) by='read';
+  if(r==='goal') L.st.goals++; else if(by==='def') L.st.saveD++; else if(by==='post') L.st.savePost++; else if(by==='read') L.st.saveRead++; else L.st.saveG++;
+  ev('result',{n:L.cur?L.cur.n:null,res:r,by,bx:r1(ball.x),by_y:r1(ball.y),gi:nearestGapIndex(ball.x),s:snap(),
+               rhythm:RH.active?RH.active.rh.id:null});
+  lastRead=null;
+  if(RH.mode==='rhythm'){ RH.roundShots++; if(r==='goal') RH.roundGoals++; if(RH.roundShots>=RH.perRound) setTimeout(roundDone,1200); }
+  updLabHud();
+};
+
+/* ---------------- Sichern ---------------- */
+function sliceFrames(a,b){ const F=L.fr, o={}; for(const k in F) o[k]=F[k].slice(a,b); return o; }
+function flush(final){
+  if(!L) return Promise.resolve();
+  const now=clk(); L.lastFlush=now;
+  const nF=L.fr.t.length, nE=L.ev.length;
+  const chunk={ sid:L.id, k:L.chunk, fr:sliceFrames(L.flF,nF), ev:L.ev.slice(L.flE,nE) };
+  const sess={ id:L.id, meta:L.meta, summary:summary(), chunks:L.chunk+1, state:final?'fertig':'laeuft', updated:Date.now() };
+  L.chunk++; L.flF=nF; L.flE=nE;
+  return DB.put('chunks',chunk).then(()=>DB.put('sessions',sess)).catch(e=>{ console.warn('Sichern fehlgeschlagen',e); });
+}
+function assemble(sess){
+  return DB.chunksOf(sess.id).then(chs=>{
+    chs.sort((a,b)=>a.k-b.k); const fr=newFrames(), evs=[];
+    for(const c of chs){ for(const k in fr) if(c.fr[k]) fr[k].push(...c.fr[k]); evs.push(...c.ev); }
+    return { schema:SCHEMA, meta:sess.meta, summary:sess.summary, state:sess.state,
+             frames:{ cols:Object.keys(fr), scale:'Positionen x10 (Feldeinheiten), t in ms ab Sessionstart', ...fr }, events:evs };
+  });
+}
+function fileName(sess){ const d=new Date(sess.meta?sess.meta.start:Date.now());
+  const p=n=>String(n).padStart(2,'0');
+  return 'torwartlabor_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'_'+((sess.meta&&sess.meta.settings&&sess.meta.settings.difficulty)||'')+'.json'; }
+/* iPhone verlangt, dass "Teilen" direkt im Tipp passiert. Darum: erst Datei vorbereiten, dann eigener Tipp auf "Teilen". */
+let READY=null;
+function prepFile(obj,name){
+  const blob=new Blob([JSON.stringify(obj)],{type:'application/json'});
+  READY={ blob, name, file:new File([blob],name,{type:'application/json'}) };
+  const mb=(blob.size/1048576).toFixed(1).replace('.',',');
+  $('labShareInfo').textContent=name+' · '+mb+' MB';
+  $('labShareOv').classList.add('on');
+  return 'bereit';
+}
+function doShare(){
+  if(!READY) return;
+  const f=READY.file;
+  try{
+    if(navigator.canShare && navigator.canShare({files:[f]})){
+      navigator.share({files:[f],title:READY.name}).then(()=>{ $('labShareOv').classList.remove('on'); toast('Geteilt'); })
+        .catch(e=>{ if(!(e&&e.name==='AbortError')) toast('Teilen ging nicht – nimm „Speichern“'); });
+      return;
+    }
+  }catch(_){}
+  doDownload();
+}
+function doDownload(){
+  if(!READY) return;
+  const a=document.createElement('a'); a.href=URL.createObjectURL(READY.blob); a.download=READY.name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },8000);
+  toast('Datei wird gespeichert');
+}
+async function exportSession(sid){ const all=await DB.all('sessions'); const s=all.find(x=>x.id===sid); if(!s) return;
+  const obj=await assemble(s); return prepFile(obj,fileName(s)); }
+async function exportAll(){ const all=(await DB.all('sessions')).sort((a,b)=>a.updated-b.updated);
+  if(!all.length){ toast('Noch keine Sessions'); return; }
+  const list=[]; for(const s of all) list.push(await assemble(s));
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  return prepFile({schema:SCHEMA+'+multi',sessions:list},'torwartlabor_alle_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json'); }
+
+/* ---------------- Oberflaeche ---------------- */
+const css=`
+#labTop{display:flex;align-items:center;gap:8px;padding:2px 2px 10px 44px}
+#labTop .lt{font-weight:800;font-size:15px;letter-spacing:.2px;white-space:nowrap}
+#labTop .ld{font-size:12px;color:var(--tx3,#8b95a1);padding:3px 8px;border-radius:99px;background:#ffffff10}
+#labTop .sp{flex:1}
+#labTop .lc{font-variant-numeric:tabular-nums;font-size:12px;color:var(--tx2,#c4ccd4);margin-right:2px;white-space:nowrap;text-align:right;line-height:1.25}
+#labTop button{height:34px;padding:0 11px;flex:0 0 auto;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff12;color:inherit;font-weight:700;font-size:13px}
+#labTop button.end{background:#ff5d5d22;border-color:#ff5d5d55;color:#ffb3b3}
+#labRec{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 8px #ff4d4d;margin-right:6px;animation:labPulse 1.6s infinite}
+@keyframes labPulse{50%{opacity:.35}}
+.labOv{position:fixed;inset:0;z-index:5000;display:none;align-items:flex-start;justify-content:center;overflow:auto;
+  background:radial-gradient(120% 80% at 50% 0%,#14202a 0%,#070a0e 60%);padding:max(58px,calc(env(safe-area-inset-top) + 46px)) 16px 40px;color:#e8edf2;
+  font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
+.labOv.on{display:flex}
+#labShareOv{z-index:6500;background:#070a0ef0}
+.labCard{width:100%;max-width:460px}
+.labCard h1{font-size:28px;margin:10px 0 4px;letter-spacing:.2px}
+.labCard .sub{color:#9aa6b2;font-size:14px;line-height:1.45;margin:0 0 18px}
+.labBox{background:linear-gradient(180deg,#ffffff0d,#ffffff07);border:1px solid #ffffff14;border-radius:18px;padding:14px;margin:0 0 12px}
+.labBox h3{margin:0 0 10px;font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:#8b95a1;font-weight:700}
+.labSeg{display:flex;gap:8px}
+.labSeg button{flex:1;padding:12px 6px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:15px}
+.labSeg button small{display:block;font-weight:500;font-size:11px;color:#8b95a1;margin-top:3px}
+.labSeg button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
+.labRow{display:flex;align-items:center;gap:12px}
+.labRow .tx{flex:1;font-size:14px;line-height:1.35}.labRow .tx small{display:block;color:#8b95a1;font-size:12px;margin-top:2px}
+.labSw{width:52px;height:31px;border-radius:99px;background:#ffffff22;position:relative;border:0;flex:0 0 auto}
+.labSw::after{content:'';position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:#fff;transition:left .2s}
+.labSw.on{background:#45A83C}.labSw.on::after{left:24px}
+.labGo{width:100%;padding:16px;border-radius:16px;border:0;background:linear-gradient(180deg,#5FC24F,#3f9a36);color:#06210a;font-weight:800;font-size:18px;margin:4px 0 14px;box-shadow:0 8px 24px #45A83C40}
+.labBtn{padding:10px 12px;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff10;color:#e8edf2;font-weight:700;font-size:13px}
+.labList .it{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #ffffff10}
+.labList .it:first-child{border-top:0}
+.labList .it .tx{flex:1;font-size:13px;line-height:1.35}.labList .it .tx b{font-size:14px}
+.labList .it .tx small{color:#8b95a1}
+.labKpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.labKpi div{background:#ffffff0a;border:1px solid #ffffff12;border-radius:14px;padding:10px 6px;text-align:center}
+.labKpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.labKpi span{font-size:11px;color:#8b95a1}
+.labNote{font-size:12px;color:#8b95a1;line-height:1.45}
+.labZones{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:6px}
+.labZones div{flex:1;border-radius:8px 8px 3px 3px;background:#45A83C;position:relative;min-height:3px}
+.labZones div span{position:absolute;top:-17px;left:0;right:0;text-align:center;font-size:11px;color:#c4ccd4}
+#labToast{position:fixed;left:50%;bottom:28px;z-index:7000;transform:translateX(-50%);background:#0d1218f2;border:1px solid #ffffff22;color:#e8edf2;
+  padding:10px 14px;border-radius:12px;font-size:14px;z-index:6000;display:none;font-family:-apple-system,Inter,system-ui,sans-serif}
+/* TFoos-Huelle ausblenden: nur das Spiel bleibt */
+body.lab #homeBtn,body.lab #statsBtn,body.lab #gearBtn,body.lab #chPauseBtn,body.lab #chBar,body.lab #trainReset,
+body.lab #game>.topbar,body.lab #onb,body.lab #viewCtrl{display:none!important}
+body.lab .screen:not(#game){display:none!important}
+`;
+function injectUI(){
+  const st=document.createElement('style'); st.textContent=css; document.head.appendChild(st);
+  document.body.classList.add('lab');
+  const top=document.createElement('div'); top.id='labTop';
+  top.innerHTML='<span class="lt"><span id="labRec"></span>Labor</span><span class="ld" id="labDiff">Mittel</span><span class="sp"></span>'
+    +'<span class="lc" id="labClock">0:00</span><button id="labPause">Pause</button><button class="end" id="labEnd">Ende</button>';
+  const g=$('game'); g.insertBefore(top,g.firstChild);
+  const ov=document.createElement('div'); ov.className='labOv'; ov.id='labStart';
+  ov.innerHTML=`<div class="labCard">
+    <h1>Torwart-Labor</h1>
+    <p class="sub">Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
+    <div class="labBox"><h3>Verteidigung</h3><div class="labSeg" id="labDefSeg">
+      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="rhythm">Rhythmen<small>selbst gefahren / Freunde</small></button></div>
+      <div id="labRhBox" style="display:none;margin-top:12px"><div id="labRhList" class="labList"></div>
+        <textarea id="labRhCode" placeholder="Code eines Freundes einfügen (TRH1.…)" style="width:100%;min-height:64px;margin-top:10px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="labBtn" id="labRhAdd">Code übernehmen</button></div>
+        <p class="labNote" style="margin:8px 0 0">5 Schüsse pro Runde. Jeder Versuch spielt einen zufälligen der gewählten Rhythmen von vorne ab – du hast so lange Zeit, wie der Rhythmus dauert.</p></div></div>
+    <div class="labBox" id="labDiffBox"><h3>Schwierigkeit</h3><div class="labSeg" id="labDiffSeg">
+      <button data-d="0">Leicht<small>gemächlich</small></button><button data-d="1">Mittel<small>solides Tempo</small></button><button data-d="2">Schwer<small>schnell</small></button></div></div>
+    <div class="labBox"><div class="labRow"><div class="tx">Köder-Lücken<small>Etwa jeder 3. Versuch: eine Lücke geht für 1–2 s etwas weiter auf. Für die erste Session aus lassen.</small></div><button class="labSw" id="labProbeSw" aria-label="Köder-Lücken"></button></div></div>
+    <button class="labGo" id="labGo">▶ Session starten</button>
+    <div class="labBox"><h3>Gespeicherte Sessions</h3><div class="labList" id="labList"><div class="labNote">Noch keine.</div></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="labBtn" id="labExpAll">Alle exportieren</button></div></div>
+    <p class="labNote">Tipp: Für eine aussagekräftige Auswertung mindestens 150 Schüsse, am besten 20 Minuten am Stück. Pausieren ist kein Problem – Pausen werden herausgerechnet.</p>
+  </div>`;
+  document.body.appendChild(ov);
+  const en=document.createElement('div'); en.className='labOv'; en.id='labEndOv';
+  en.innerHTML='<div class="labCard" id="labEndCard"></div>'; document.body.appendChild(en);
+  const pv=document.createElement('div'); pv.className='labOv'; pv.id='labPauseOv';
+  pv.innerHTML=`<div class="labCard" style="margin-top:18vh;text-align:center"><h1>Pause</h1><p class="sub">Die Aufnahme ist angehalten. Die Pause wird nicht mitgezählt.</p>
+    <button class="labGo" id="labResume">▶ Weiter</button><button class="labBtn" id="labEnd2" style="width:100%;padding:14px">Session beenden</button></div>`;
+  document.body.appendChild(pv);
+  const sv=document.createElement('div'); sv.className='labOv'; sv.id='labShareOv';
+  sv.innerHTML=`<div class="labCard" style="margin-top:14vh;text-align:center"><h1>Datei bereit</h1><p class="sub" id="labShareInfo"></p>
+    <button class="labGo" id="labShareBtn">Teilen …</button>
+    <div style="display:flex;gap:8px"><button class="labBtn" style="flex:1;padding:14px" id="labDlBtn">Speichern</button><button class="labBtn" style="flex:1;padding:14px" id="labShareClose">Schließen</button></div>
+    <p class="labNote" style="margin-top:14px">Am einfachsten: „Teilen …“ → Claude oder „In Dateien sichern“, dann hier in den Chat schicken.</p></div>`;
+  document.body.appendChild(sv);
+  const ro=document.createElement('div'); ro.className='labOv'; ro.id='labRoundOv';
+  ro.innerHTML=`<div class="labCard" style="margin-top:16vh;text-align:center"><h1>Runde vorbei</h1><p class="sub" id="labRoundTxt"></p>
+    <button class="labGo" id="labRoundNext">Noch eine Runde</button><button class="labBtn" id="labRoundEnd" style="width:100%;padding:14px">Session beenden</button></div>`;
+  document.body.appendChild(ro);
+  const to=document.createElement('div'); to.id='labToast'; document.body.appendChild(to);
+
+  let selD=lsGet('diff',1);
+  const seg=$('labDiffSeg'); const syncSeg=()=>seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.d===selD));
+  seg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selD=+b.dataset.d; lsSet('diff',selD); syncSeg(); }); syncSeg();
+  const sw=$('labProbeSw'); const syncSw=()=>sw.classList.toggle('on',!!lsGet('probes',false));
+  sw.addEventListener('click',()=>{ lsSet('probes',!lsGet('probes',false)); syncSw(); }); syncSw();
+  let selM=lsGet('defmode','survival'); const sel=new Set(lsGet('rhsel',[]));
+  const dseg=$('labDefSeg');
+  const renderRh=()=>{ const l=rhList(); const box=$('labRhList');
+    if(!l.length){ box.innerHTML='<div class="labNote">Noch keine Rhythmen. Fahr welche im Rhythmus-Editor oder füge unten einen Code ein.</div>'; return; }
+    box.innerHTML=l.map(r=>`<div class="it"><div class="tx"><b>${r.name}</b>${r.imported?' <small>· von einem Freund</small>':''}<br><small>${(r.dur||0).toFixed(1).replace('.',',')} s</small></div>
+      <button class="labSw ${sel.has(r.id)?'on':''}" data-id="${r.id}"></button></div>`).join('');
+    box.querySelectorAll('.labSw').forEach(b=>b.onclick=()=>{ const id=b.dataset.id; if(sel.has(id)) sel.delete(id); else sel.add(id); lsSet('rhsel',[...sel]); b.classList.toggle('on'); }); };
+  const syncDef=()=>{ dseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===selM));
+    $('labRhBox').style.display=selM==='rhythm'?'block':'none'; $('labDiffBox').style.display=selM==='rhythm'?'none':'block';
+    $('labProbeSw').closest('.labBox').style.display=selM==='rhythm'?'none':'block'; if(selM==='rhythm') renderRh(); };
+  dseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selM=b.dataset.m; lsSet('defmode',selM); syncDef(); }); syncDef();
+  $('labRhAdd').addEventListener('click',()=>{ try{ const r=decodeRh($('labRhCode').value); rhSave(r); sel.add(r.id); lsSet('rhsel',[...sel]); $('labRhCode').value=''; renderRh(); toast('„'+r.name+'“ übernommen'); }catch(_){ toast('Code nicht erkannt'); } });
+  $('labRoundNext').addEventListener('click',nextRound);
+  $('labRoundEnd').addEventListener('click',()=>{ $('labRoundOv').classList.remove('on'); endSession(); });
+  $('labGo').addEventListener('click',()=>{
+    let opts=null;
+    if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l}; }
+    try{ AUDIO.start(); }catch(_){} $('labStart').classList.remove('on'); startSession(selD,opts); });
+  $('labPause').addEventListener('click',()=>pauseLab(true));
+  $('labResume').addEventListener('click',()=>pauseLab(false));
+  $('labEnd').addEventListener('click',()=>endSession());
+  $('labEnd2').addEventListener('click',()=>{ $('labPauseOv').classList.remove('on'); endSession(); });
+  $('labExpAll').addEventListener('click',()=>exportAll());
+  $('labShareBtn').addEventListener('click',doShare);
+  $('labDlBtn').addEventListener('click',doDownload);
+  $('labShareClose').addEventListener('click',()=>$('labShareOv').classList.remove('on'));
+}
+function toast(t){ const e=$('labToast'); e.textContent=t; e.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(()=>e.style.display='none',2600); }
+function pauseLab(on){
+  if(!L||L.ended) return;
+  if(on){ if(paused) return; paused=true; ev('pause',{}); flush(false); $('labPauseOv').classList.add('on'); }
+  else { $('labPauseOv').classList.remove('on'); paused=false; const now=clk(); L.lastF=now;
+    ev('resume',{},now);
+    if(ball.phase==='idle'){ readyStart=now; newAttempt(now); } }
+}
+function roundDone(){
+  if(!L||L.ended||RH.mode!=='rhythm') return;
+  paused=true; ev('round_end',{shots:RH.roundShots,goals:RH.roundGoals}); flush(false);
+  const ov=$('labRoundOv');
+  $('labRoundTxt').innerHTML=`<b style="font-size:44px">${RH.roundGoals} / ${RH.roundShots}</b><br>Tore gegen ${RH.list.length===1?'„'+RH.list[0].name+'“':RH.list.length+' Rhythmen'}`;
+  ov.classList.add('on');
+}
+function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
+function showGame(on){ try{ showScreen('game'); }catch(_){} $('labDiff').textContent=L?(RH.mode==='rhythm'?'Duell':DIFFL[L.diff]):''; updLabHud(); }
+function updLabHud(){ if(!L) return; const s=Math.floor(L.playMs/1000); $('labClock').innerHTML=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'<br>'+(L.st.goals+L.st.saveG+L.st.saveD+L.st.savePost+L.st.saveRead)+' Schüsse'; }
+function tick(){ if(!L||L.ended) return; updLabHud(); setTimeout(tick,500); }
+
+function fmtDate(ms){ const d=new Date(ms), p=n=>String(n).padStart(2,'0'); return p(d.getDate())+'.'+p(d.getMonth()+1)+'. '+p(d.getHours())+':'+p(d.getMinutes()); }
+async function refreshList(){
+  let all=[]; try{ all=await DB.all('sessions'); }catch(_){}
+  all.sort((a,b)=>b.updated-a.updated);
+  const el=$('labList');
+  if(!all.length){ el.innerHTML='<div class="labNote">Noch keine.</div>'; return; }
+  el.innerHTML=all.map(s=>{ const m=s.summary||{}; const st=s.meta&&s.meta.settings||{};
+    return `<div class="it" data-id="${s.id}"><div class="tx"><b>${fmtDate(new Date(s.meta.start).getTime())}</b> · ${DIFFL[st.chDiff]||''}${s.state==='laeuft'?' · <span style="color:#ffcf66">unterbrochen</span>':''}<br>
+      <small>${m.shots||0} Schüsse · ${m.rate!=null?Math.round(m.rate)+' %':'–'} Tore · ${Math.round((m.playSec||0)/60)} min</small></div>
+      <button class="labBtn" data-x="exp">Export</button><button class="labBtn" data-x="del" style="padding:10px">✕</button></div>`; }).join('');
+  el.querySelectorAll('.it').forEach(it=>{
+    it.querySelector('[data-x="exp"]').onclick=()=>exportSession(it.dataset.id);
+    it.querySelector('[data-x="del"]').onclick=()=>{ if(confirm('Diese Session löschen? Exportierte Dateien bleiben erhalten.')) DB.del(it.dataset.id).then(refreshList); };
+  });
+}
+function showStart(){ refreshList(); $('labStart').classList.add('on'); }
+function showEnd(sess){
+  const m=summary(); const st=sess.st; const zones=[0,0,0,0,0];
+  sess.ev.forEach(e=>{ if(e.type==='result') zones[e.gi]=(zones[e.gi]||0)+1; });
+  const mx=Math.max(1,...zones);
+  $('labEndCard').innerHTML=`<h1>Session gespeichert</h1>
+   <p class="sub">${DIFFL[sess.diff]} · ${Math.round(m.playSec/60)} min gespielt. Exportiere die Datei und schick sie mir in den Chat.</p>
+   <div class="labBox"><div class="labKpi">
+     <div><b>${m.shots}</b><span>Schüsse</span></div><div><b>${m.goals}</b><span>Tore</span></div><div><b>${m.rate!=null?Math.round(m.rate)+'%':'–'}</b><span>Quote</span></div>
+     <div><b>${m.savesGoalie+m.savesRead+m.savesPost}</b><span>Torwart</span></div><div><b>${m.savesDef}</b><span>Zweierreihe</span></div><div><b>${m.timeouts}</b><span>Zeit abgel.</span></div></div></div>
+   <div class="labBox"><h3>Wohin geschossen</h3><div class="labZones">${zones.map(z=>`<div style="height:${Math.round(z/mx*100)}%"><span>${z}</span></div>`).join('')}</div>
+     <div style="display:flex;justify-content:space-between;font-size:11px;color:#8b95a1;margin-top:4px"><span>links</span><span>Mitte</span><span>rechts</span></div></div>
+   ${m.shots<150?'<p class="labNote" style="margin:0 0 12px">Hinweis: Unter 150 Schüssen sind viele Muster noch nicht sicher erkennbar. Du kannst später einfach eine weitere Session spielen – ich werte alle zusammen aus.</p>':''}
+   <button class="labGo" id="labExpNow">Datei exportieren</button>
+   <div style="display:flex;gap:8px"><button class="labBtn" style="flex:1;padding:14px" id="labNew">Neue Session</button></div>`;
+  $('labEndOv').classList.add('on');
+  $('labExpNow').onclick=()=>exportSession(sess.id);
+  $('labNew').onclick=()=>{ $('labEndOv').classList.remove('on'); L=null; showStart(); };
+}
+
+/* App im Hintergrund: automatisch pausieren und sichern */
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&L&&!L.ended){ pauseLab(true); ev('hidden',{}); flush(false); } });
+window.addEventListener('pagehide',()=>{ if(L&&!L.ended) flush(false); });
+
+/* ---------------- Start ---------------- */
+injectUI();
+paused=true;
+try{ showScreen('game'); }catch(_){}
+showStart();
+
+/* fuer Tests */
+window.__lab={ get L(){ return L; }, RH, decodeRh, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
+})();

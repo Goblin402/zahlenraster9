@@ -1,0 +1,36 @@
+"""Baut torwart-labor.html aus der aktuellen TFoos-Datei + lab.js."""
+import re, sys, pathlib
+src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '/home/claude/tf/index.html').read_text(encoding='utf-8')
+lab = pathlib.Path(sys.argv[3] if len(sys.argv) > 3 else '/home/claude/tf/lab.js').read_text(encoding='utf-8')
+out_path = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else '/home/claude/zahlenraster9/torwart-labor.html')
+TITLE = sys.argv[4] if len(sys.argv) > 4 else 'Torwart-Labor'
+
+def rep(s, old, new, count=1):
+    assert old in s, 'nicht gefunden: ' + old[:80]
+    return s.replace(old, new, count)
+
+s = src
+# 1) kein Firebase / kein Netz: SDK-Versionen leer -> App laeuft wie offline
+s = re.sub(r"const VERS=\[[^\]]*\];", "const VERS=[]; /* Torwart-Labor: ohne Firebase */", s, count=1)
+assert "const VERS=[];" in s
+# 2) kein Service Worker der TFoos-App registrieren
+s = rep(s, "if('serviceWorker' in navigator){\n  window.addEventListener('load',()=>{\n    navigator.serviceWorker.register('sw.js')",
+        "if(false && 'serviceWorker' in navigator){\n  window.addEventListener('load',()=>{\n    navigator.serviceWorker.register('sw.js')")
+# 3) keine Tour beim ersten Oeffnen
+s = rep(s, "try{ if(!lsGet('tfoosOnbSeen')) setTimeout(start,500); }catch(_){}", "/* Torwart-Labor: keine Tour */")
+# 4) Torjubel-Sound liegt im Unterordner, Musik bleibt aus
+import os
+has_goal = os.path.exists('/home/claude/zahlenraster9/torwart-labor/goal.mp3')
+s = rep(s, "load('assets/goal.mp3')", "load('torwart-labor/goal.mp3')" if has_goal else "Promise.resolve(null)")
+s = rep(s, "load('assets/menu.mp3')", "Promise.resolve(null)")
+s = rep(s, "load('assets/waltz.mp3')", "Promise.resolve(null)")
+s = rep(s, "load('assets/hiding.mp3')", "Promise.resolve(null)")
+# 5) Icons / Manifest / Titel
+s = s.replace('href="assets/icon-180.png"', 'href="apple-touch-icon.png"').replace('href="assets/icon-192.png"', 'href="icon-192.png"')
+s = s.replace('<link rel="manifest" href="manifest.webmanifest">', '')
+s = re.sub(r"<title>[^<]*</title>", "<title>" + TITLE + "</title>", s, count=1)
+# 6) Labor-Skript ans Ende
+idx = s.rfind('</body>')
+s = s[:idx] + '<script>\n' + lab + '\n</script>\n' + s[idx:]
+out_path.write_text(s, encoding='utf-8')
+print('ok', out_path, len(s))
