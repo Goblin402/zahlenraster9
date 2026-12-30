@@ -5,7 +5,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const LAB_VER='lab-3.1';
+const LAB_VER='lab-3.2';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
@@ -70,31 +70,35 @@ function lnSave(){ if(!LN.m) return; const a=lnStore(); a[LN.key]={w:LN.m.w.map(
 /* Zukunft der laufenden Fahrt: dt Sekunden ab jetzt (negativ = Aufzeichnung) */
 function segPos(from,to,dur,T,cur){ return dt=>dt<=0?cur:lerp(from,to,easeIO(clamp((T+dt)/Math.max(.001,dur),0,1))); }
 function past(arr,bias,dt){ const F=L.fr, n=F.t.length; const i=Math.max(0,n-1+Math.round(dt*60)); return n?(arr[i]+bias[i])/10:null; }
+function rbStep(now,newG,newR){                                                    // Trainierter Torwart: waehlt die naechste Fahrt, blind fuer den laufenden Schuss
+  if(ball.phase==='done'&&ball.result==='goal') return;
+  const s=()=>({idle:ball.phase!=='done',pause:ball.phase==='done'?Math.max(0,(RESET_DELAY-(now-ball.doneAt))/1000):0,lv:(tempoLvl-1)/11,g:goalieX,d:rodX});
+  if(newG){ [rdTo,rdDur,rdHold]=RB.decide(RL.m,s(),true,{a:rrFrom,b:rrTo,d:rrDur,e:rrT,h:rodHold}); LN.lastG=rdTo; LN.dec++; }
+  if(newR){ [rrTo,rrDur,rodHold]=RB.decide(RL.m,s(),false,{a:rdFrom,b:rdTo,d:rdDur,e:rdT,h:rdHold}); LN.lastR=rrTo; LN.dec++; }
+}
 function lnStep(now){
   const newG=rdT===0&&rdFrom===goalieX&&rdTo!==LN.lastG, newR=rrT===0&&rrFrom===rodX&&rrTo!==LN.lastR;
   if(newG) LN.lastG=rdTo; if(newR) LN.lastR=rrTo;
   if(!newG&&!newR) return;
+  if(RL.on) return rbStep(now,newG,newR);
   if(ball.phase==='slide'||ball.phase==='shoot') return;                         // Schuss laeuft: kein Vorteil aus dem Tipp
   if(ball.phase==='done'&&ball.result==='goal') return;
   const F=L.fr, t0=ball.phase==='done'?-(RESET_DELAY-(now-ball.doneAt))/1000:(now-readyStart)/1000;
   const hist=(f,arr,bias)=>dt=>dt<0?past(arr,bias,dt):f(dt);
   const lv=(tempoLvl-1)/11, R=Math.random;
-  const NCA=RL.on?RB.NC:BR.NCAND, rs=()=>({idle:ball.phase==='idle',t:Math.max(0,t0),pause:ball.phase==='done'?Math.max(0,-t0):0,lv,g:goalieX,d:rodX,lg:past(F.g,F.bg,-.25),ld:past(F.d,F.bd,-.25)});
   if(newG){
     const rod=hist(segPos(rrFrom,rrTo,rrDur,rrT-Math.max(0,rodHold),rodX),F.d,F.bd), c=[[rdTo,rdDur,rdHold]], corner=goalieX<GMIN+11||goalieX>GMAX-11;
-    for(let i=1;i<NCA;i++){ const to=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), df=Math.abs(to-rdFrom)/goalW;
+    for(let i=1;i<BR.NCAND;i++){ const to=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), df=Math.abs(to-rdFrom)/goalW;
       c.push([to,Math.max(.336,lerp(.8,.336,lv)*(.55+df*1.05))*(.85+R()*.35),corner?.35+R()*.55:(R()<.4?.12+R()*.4:0)]); }
     // Bewertung bis zum Ende der Fahrt plus typischer naechster Pause, Startpause inklusive
-    if(RL.on){ [rdTo,rdDur,rdHold]=c[RB.pick(RL.m,rs(),true,goalieX,c,{a:rrFrom,b:rrTo,d:rrDur,e:rrT,h:rodHold})]; LN.lastG=rdTo; LN.dec++; } else {
     const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,hist(segPos(rdFrom,to,du,-ho,goalieX),F.g,F.bg),rod));
-    const k=BR.pick(c,sc); [rdTo,rdDur,rdHold]=c[k.i]; LN.lastG=rdTo; LN.dec++; LN.ex+=k.ex; }
+    const k=BR.pick(c,sc); [rdTo,rdDur,rdHold]=c[k.i]; LN.lastG=rdTo; LN.dec++; LN.ex+=k.ex;
   }
   if(newR){
     const gk=hist(segPos(rdFrom,rdTo,rdDur,rdT-Math.max(0,rdHold),goalieX),F.g,F.bg), c=[[rrTo,rrDur,rodHold]];
-    for(let i=1;i<NCA;i++){ const g=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), to=R()<.5?g:g-S; c.push([to,Math.max(.32,2*Math.abs(to-rrFrom)/VPEAK,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
-    if(RL.on){ [rrTo,rrDur,rodHold]=c[RB.pick(RL.m,rs(),false,rodX,c,{a:rdFrom,b:rdTo,d:rdDur,e:rdT,h:rdHold})]; LN.lastR=rrTo; LN.dec++; } else {
+    for(let i=1;i<BR.NCAND;i++){ const g=R()<.24?(R()<.5?GMIN:GMAX):GMIN+R()*(GMAX-GMIN), to=R()<.5?g:g-S; c.push([to,Math.max(.32,2*Math.abs(to-rrFrom)/VPEAK,lerp(.72,.32,lv)*(.6+R()*.6)),R()<.35?.15+R()*.4:0]); }
     const sc=c.map(([to,du,ho])=>BR.score(LN.m,LN.ctx,restX,Math.max(t0,-1.9),ho+du+.35,gk,hist(segPos(rrFrom,to,du,-ho,rodX),F.d,F.bd)));
-    const k=BR.pick(c,sc); [rrTo,rrDur,rodHold]=c[k.i]; LN.lastR=rrTo; LN.dec++; LN.ex+=k.ex; }
+    const k=BR.pick(c,sc); [rrTo,rrDur,rodHold]=c[k.i]; LN.lastR=rrTo; LN.dec++; LN.ex+=k.ex;
   }
 }
 function lnTap(tx){                                                              // nur merken, gelernt wird nach dem Ergebnis
@@ -292,6 +296,7 @@ updatePuppets=function(dt,now){
     sample(now); return;
   }
   if(PR.appliedG||PR.appliedD){ goalieX-=PR.appliedG; rodX-=PR.appliedD; PR.appliedG=PR.appliedD=0; }
+  if(RL.on&&L&&!L.ended){ if(ball.phase!=='done') RL.m.tr=Math.max(0,(now-readyStart)/1000); RB.push(RL.m,now,goalieX,rodX); }
   _updatePuppets(dt,now); goalieX=clamp(goalieX,GKMIN,GKMAX); rodX=clamp(rodX,RDMIN,RDMAX);   // Puffer an der Wand
   if(L&&!L.ended){ if(LN.on||RL.on) lnStep(now); probeStep(now); sample(now); }
 };
@@ -309,7 +314,7 @@ shootAt=function(tx,now){
   if(L&&!L.ended&&was==='idle'&&ball.phase==='slide'){
     L.st.tts.push(ball.tShoot||0);
     if(L.cur) L.cur.tap=now;
-    if(LN.on) lnTap(tx); if(RL.on) RB.shot(RL.m,clamp(tx,AIML,AIMR),ball.tShoot||0,past(L.fr.g,L.fr.bg,-.25),past(L.fr.d,L.fr.bd,-.25));
+    if(LN.on) lnTap(tx); if(RL.on) RB.shot(RL.m,clamp(tx,AIML,AIMR),ball.tShoot||0);
     ev('tap',{n:L.cur?L.cur.n:null,aim:r1(tx),target:r1(ball.targetX),from:r1(ball.slideFrom),tReady:Math.round((ball.tShoot||0)*1000),s:snap(),
               probe:PR.active?{gap:PR.active.gap}:null},now);
     if(PR.plan){ ev('probe_cancel',{n:PR.plan.n,reason:'Schuss vor Koeder'},now); PR.plan=null; }

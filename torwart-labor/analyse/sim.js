@@ -22,11 +22,11 @@ window.__sim = async function(opt){
   if(!opt.learn&&!opt.robot){ __lab.PR.on=!!opt.probes; if(__lab.L) __lab.L.meta.probes.on=!!opt.probes; }
   for(let k=0;k<steps;k++){
     SIM.t+=dt;
-    hist.push(state()); if(hist.length>120) hist.shift();
+    hist.push(state()); if(hist.length>260) hist.shift();
     if(ball.phase==='idle' && readyStart!==lastReady){ lastReady=readyStart; plan=null; }
     if(ball.phase==='idle'){
       const tr=(SIM.t-readyStart)/1000;
-      const tx=B(tr,{seen,gapsOf,state,gauss,rnd,plan:p=>{ if(p!==undefined) plan=p; return plan; }});
+      const tx=B(tr,{hist,seen,gapsOf,state,gauss,rnd,plan:p=>{ if(p!==undefined) plan=p; return plan; }});
       if(tx!=null) shootAt(__lab.aimInv(clamp(tx,AIML,AIMR)),SIM.t);
     }
     loop(SIM.t);

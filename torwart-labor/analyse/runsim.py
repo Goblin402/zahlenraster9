@@ -6,6 +6,8 @@ diff = int(sys.argv[3]) if len(sys.argv)>3 else 1
 real=len(sys.argv)>8 and sys.argv[8]=='1'; learn = len(sys.argv)>5 and sys.argv[5]=='1'; robot = len(sys.argv)>5 and sys.argv[5]=='2'; sp=float(sys.argv[6]) if len(sys.argv)>6 else .5; seed0=int(sys.argv[7]) if len(sys.argv)>7 else 1000
 probes = (sys.argv[4]=='1') if len(sys.argv)>4 else False
 sim = open('/home/claude/tf/sim.js').read()+open('/home/claude/tf/colinbot.js').read()+'\nwindow.__bots.dc=__mkColin('+open('/home/claude/tf/'+(sys.argv[9] if len(sys.argv)>9 else 'colin.json')).read()+');0'
+import os
+if os.path.exists('/home/claude/tf/colin2all.js'): sim=sim.rstrip().removesuffix(';0')+';\n'+open('/home/claude/tf/colin2all.js').read()
 with sync_playwright() as p:
     b=p.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
     for i,bot in enumerate(bots):
