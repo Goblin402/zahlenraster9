@@ -6,7 +6,7 @@
 const VZ=(function(){
 'use strict';
 const T=THREE, BR=17.5, HALF=340, ZG=4, ZD=150, ZS=300, ZT=-26,                                    // ZT: Torlinie liegt ~30 mm hinter der Torwartstange (Video)
-  KG=25*Math.PI/180, FZ=66.5*Math.tan(KG);                                             // Neigung: Torwart Fuesse nach hinten, Zweierreihe Fuesse nach vorne; FZ = Versatz des Fusses auf Ballhoehe
+  KG=-25*Math.PI/180, FZ=66.5*Math.tan(KG);                                             // Neigung (Colin): Torwart Fuesse nach vorne zum Feld, Zweierreihe Fuesse nach hinten zum Tor; FZ = Versatz des Fusses auf Ballhoehe
 let PIN=.995, ZPIN=234.7;                                            // Klemmen: hintere Fussecke drueckt 2,4 mm hinter der Mitte oben auf den Ball
 const mmx=fx=>(fx-CX)/UMM;
 const V={ el:0, T:0, phase:'idle', sx:0, ang:PIN, sgn:1, tHit:9, hitX:0, sim:null, last:0, prev:{g:0,d:0}, vg:0, vd:0, view:'normal', zb:234.7, hit:.557 };
@@ -90,7 +90,7 @@ function start(kind,x,man_,mvx){                                   // kind: tor 
     const u=ox/BR, q=Math.random(), pS=.30+.45*Math.abs(u), dir=Math.abs(u)>.15?Math.sign(u):Math.abs(mvx.v)>150?Math.sign(mvx.v):(Math.random()<.5?-1:1);
     if(q<pS){ s.kind='seite'; s.vx=dir*rnd(160,560); s.vz=rnd(40,230); }
     else if(q<pS+(1-pS)*.4){ s.kind='zuegig'; s.vz=rnd(950,1500); s.vx=u*rnd(200,600)+rnd(-170,170); }
-    else { s.kind='langsam'; s.vz=man_==='g'?rnd(640,910):rnd(390,640); s.vx=u*250+rnd(-120,120); }
+    else { s.kind='langsam'; s.vz=man_==='g'?rnd(600,880):rnd(480,740); s.vx=u*250+rnd(-120,120); }
     s.vx+=cl(mvx.v,-600,600)*.18; }
   V.sim=s; }
 const N1=[0,-Math.sin(.3),Math.cos(.3)], N2=(()=>{ const a=[.12,.98,-.16], l=Math.hypot(...a); return a.map(q=>q/l); })();
