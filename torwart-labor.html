@@ -7897,7 +7897,7 @@ function summary(){
 /* ---------------- Aufzeichnung pro Bild ---------------- */
 function sample(now){
   if(!L||L.ended) return;
-  if(now-L.lastF<FRAME_MS-1) return;
+  if(ball.phase==='idle' && now-L.lastF<FRAME_MS-1) return;   // waehrend eines Schusses jedes Bild, sonst bis 60/s
   if(L.lastF>0){ const dt=now-L.lastF; if(dt<500) L.playMs+=dt; }
   L.lastF=now;
   const F=L.fr;
@@ -8011,7 +8011,7 @@ recordShot=function(res){
   if(!L||L.ended||!r) return;
   let by='goalie';
   if(r==='goal') by=ball.posted?'post_in':'open';
-  else if(Math.abs(ball.y-yDef)<0.5) by='def';
+  else if(ball.y>(yGoalie+yDef)/2) by='def';                 // an der Zweierreihe gehalten (Ball noch weit vor der Torlinie)
   else if(ball.posted) by='post';
   else if(lastRead&&lastRead.ret&&!lastRead.phys) by='read';
   if(r==='goal') L.st.goals++; else if(by==='def') L.st.saveD++; else if(by==='post') L.st.savePost++; else if(by==='read') L.st.saveRead++; else L.st.saveG++;
