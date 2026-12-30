@@ -142,11 +142,18 @@ def chart_learning(A):
 def insights(A):
     b, c, D = A['basics'], A['chance'], A['D']
     out = []
+    n = b['n']
+    if n < 80:
+        lo, hi = labstats.wilson(b['goals'], n)
+        out.append(f"<b>Erster Eindruck, noch kein Profil:</b> Mit {n} Schüssen liegt deine wahre Quote irgendwo zwischen {pct(lo)} und {pct(hi)}. Reaktionszeit, Vorlieben und Muster zeige ich erst ab etwa 80 Schüssen, sicher wird es ab 150.")
+    oc = A['openclosed']
+    if oc['n_open'] and oc['n_cl']:
+        out.append(f"Lag dein Ziel beim Tippen in einer offenen Lücke, trafst du <b>{oc['g_open']} von {oc['n_open']}</b>. Stand schon eine Puppe davor, <b>{oc['g_cl']} von {oc['n_cl']}</b>. "
+                   f"{oc['late']} dieser {oc['n_cl']} zugestellten Ziele waren höchstens 0,2 s vorher noch offen.")
     # Blick / Reaktion
-    if A['lag_contrast'] > 0.08:
-        out.append(f"Du zielst nach einem Bild, das etwa <b>{A['lag_peak']} ms alt</b> ist – das ist deine effektive Reaktionszeit inklusive Fingerweg. "
-                   f"Alles, was sich in dieser Zeit bewegt, siehst du beim Abdrücken noch nicht.")
-    else:
+    if A['lag_ok']:
+        out.append(f"Du zielst nach einem Bild, das etwa <b>{A['lag_peak']} ms alt</b> ist – das ist deine effektive Reaktionszeit inklusive Fingerweg.")
+    elif n >= 80 and A['lag_contrast'] < 0.04:
         out.append("Deine Zielwahl hängt <b>kaum</b> mit der aktuellen Lage der Puppen zusammen – du entscheidest eher vorher, wohin es geht.")
     # Treiber
     if 'logit' in A:
@@ -173,6 +180,8 @@ def insights(A):
                 elif k.startswith('Seitweg'):
                     parts.append("kurze Wege für den Ball" if v < 0 else "weite Wege für den Ball")
             out.append("Am stärksten reagierst du auf: " + ', '.join(parts) + '.')
+    if n < 80:
+        return out
     # Zielwahl-Gewinn
     if c['aim_gain'] > 0.03:
         out.append(f"Deine Zielwahl bringt dir <b>+{c['aim_gain'] * 100:.0f} Prozentpunkte</b> gegenüber blindem Zielen im selben Moment.")
@@ -247,11 +256,12 @@ def build(sessions, title='Stürmer-Bericht', sample_note=None):
              f"<div><b>{b['timeouts']}</b><span>Zeit abgelaufen</span></div></div>")
     h.append("<h2>Das Wichtigste</h2><ul class='ins'>" + ''.join(f'<li>{x}</li>' for x in insights(A)) + '</ul>')
 
-    h.append("<h2>Dein Blick: wie alt ist das Bild, nach dem du zielst?</h2><div class='card'>"
-             "<p>Für jede mögliche Verzögerung prüfe ich, ob dein Zielpunkt in einer Lücke lag, die <i>damals</i> offen war. "
-             "Der Gipfel zeigt, mit welchem Bild in deinem Kopf du tatsächlich zielst – Wahrnehmung, Entscheidung und Fingerweg zusammen.</p>"
-             f"<img src='data:image/png;base64,{chart_lag(A)}'>"
-             f"<p class='mu'>Ohne Bezug zur Lage wäre die Linie flach. Unterschied Gipfel zu Mittelwert: {num(A['lag_contrast'] * 100)} Prozentpunkte.</p></div>")
+    if b['n'] >= 80:
+        h.append("<h2>Dein Blick: wie alt ist das Bild, nach dem du zielst?</h2><div class='card'>"
+                 "<p>Für jede mögliche Verzögerung prüfe ich, ob dein Zielpunkt in einer Lücke lag, die <i>damals</i> offen war. "
+                 "Der Gipfel zeigt, mit welchem Bild in deinem Kopf du tatsächlich zielst – Wahrnehmung, Entscheidung und Fingerweg zusammen.</p>"
+                 f"<img src='data:image/png;base64,{chart_lag(A)}'>"
+                 f"<p class='mu'>Ohne Bezug zur Lage wäre die Linie flach. Unterschied Gipfel zu Mittelwert: {num(A['lag_contrast'] * 100)} Prozentpunkte.</p></div>")
 
     if 'logit' in A:
         L = A['logit']
@@ -296,7 +306,7 @@ def build(sessions, title='Stürmer-Bericht', sample_note=None):
              + rows + "</table><p class='mu'>p unter 0,05 heißt: der Unterschied ist sehr wahrscheinlich kein Zufall.</p></div>")
 
     h.append("<h2>Was gegen diese Verteidigung funktioniert</h2><div class='card'>"
-             "<p>Ich habe alle Momente nachgespielt, in denen der Ball bereit lag, und für einfache Regeln geprüft, ob der Schuss reingegangen wäre – mit deiner Reaktionszeit.</p>"
+             "<p>Ich habe alle Momente nachgespielt, in denen der Ball bereit lag, und für einfache Regeln geprüft, ob der Schuss reingegangen wäre – mit " + (f"deiner Reaktionszeit ({A['lag_peak']} ms)" if A['lag_ok'] else 'angenommenen 250 ms Reaktionszeit') + ".</p>"
              + rules_html(A, b['rate']) + "</div>")
 
     if A.get('probes'):

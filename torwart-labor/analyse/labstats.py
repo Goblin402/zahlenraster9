@@ -418,11 +418,13 @@ def analyze_multi(sessions):
     out['lag'] = ls
     peak, con = lag_estimate(ls, 'open')
     out['lag_peak'], out['lag_contrast'] = peak, con
-    lagc = peak if con > 0.03 else 250
+    # Menschlich moegliche Verzoegerung und genug Schuesse, sonst Standardwert 250 ms
+    out['lag_ok'] = bool(len(D) >= 80 and con > 0.08 and 120 <= peak <= 600)
+    lagc = peak if out['lag_ok'] else 250
     sets = []
     for S, d in parts:
         sets += choice_sets(S, d, lagc)
-    if len(sets) >= 20:
+    if len(sets) >= 60:
         out['logit'] = clogit(sets)
         out['logit_cv'] = clogit_cv(sets)
         out['logit_lag'] = lagc
@@ -437,6 +439,12 @@ def analyze_multi(sessions):
                             int(sum(r[k][1] for r in ra if r))) for k in RULES}
     ry = [shooter_vs_rules(S, d, lag=lagc / 1000) for S, d in parts if len(d)]
     out['rules_you'] = {k: float(np.average([r[k] for r in ry if r[k] is not None], weights=[len(d) for (S, d), r in zip([p for p in parts if len(p[1])], ry) if r[k] is not None])) for k in RULES}
+    late = 0
+    for S, d in parts:
+        for _, r in d[~d.open_at_tap].iterrows():
+            late += any(any(q['a'] <= r.x <= q['b'] for q in S.gaps(*S.state(r.t - l / 1000)[:2])) for l in range(20, 201, 20))
+    op, cl = D[D.open_at_tap], D[~D.open_at_tap]
+    out['openclosed'] = dict(n_open=len(op), g_open=int(op.goal.sum()), n_cl=len(cl), g_cl=int(cl.goal.sum()), late=int(late))
     out['probes'] = probes(S0, D)
     out['learning'] = learning(parts[-1][1]) if len(parts) == 1 else None
     return out

@@ -26,7 +26,10 @@ const ST={ mode:'free', rec:null, play:null, cur:null, tg:CX-30, td:CX+40-S, las
 goalieX=ST.tg; rodX=ST.td;
 
 /* ---------------- Szene ---------------- */
-paused=true;                            // keine Spiellogik, nur zeichnen
+paused=true;
+/* Spiellogik ganz abklemmen: showScreen('game') hebt 'paused' wieder auf, dann fuhr die Zufalls-Verteidigung mit.
+   Im Editor bewegen nur die Daumen (oder das Abspielen) die Stangen. */
+updatePuppets=function(){}; updateReaction=function(){}; updateBall=function(){};
 gameMode='keeper'; try{ setView('td'); }catch(_){ view='td'; }
 ball.phase='idle'; ball.x=restX; ball.y=yBar; shooterX=restX; ball.result=null;
 window.updCam=function(){ if(!camera) return; const v=VIEWS[VIEW];
