@@ -8042,25 +8042,45 @@ function assemble(sess){
 function fileName(sess){ const d=new Date(sess.meta?sess.meta.start:Date.now());
   const p=n=>String(n).padStart(2,'0');
   return 'torwartlabor_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'_'+((sess.meta&&sess.meta.settings&&sess.meta.settings.difficulty)||'')+'.json'; }
-async function shareJSON(obj,name){
+/* iPhone verlangt, dass "Teilen" direkt im Tipp passiert. Darum: erst Datei vorbereiten, dann eigener Tipp auf "Teilen". */
+let READY=null;
+function prepFile(obj,name){
   const blob=new Blob([JSON.stringify(obj)],{type:'application/json'});
-  const file=new File([blob],name,{type:'application/json'});
+  READY={ blob, name, file:new File([blob],name,{type:'application/json'}) };
+  const mb=(blob.size/1048576).toFixed(1).replace('.',',');
+  $('labShareInfo').textContent=name+' · '+mb+' MB';
+  $('labShareOv').classList.add('on');
+  return 'bereit';
+}
+function doShare(){
+  if(!READY) return;
+  const f=READY.file;
   try{
-    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:name}); return 'geteilt'; }
-  }catch(e){ if(e&&e.name==='AbortError') return 'abgebrochen'; }
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000); return 'geladen';
+    if(navigator.canShare && navigator.canShare({files:[f]})){
+      navigator.share({files:[f],title:READY.name}).then(()=>{ $('labShareOv').classList.remove('on'); toast('Geteilt'); })
+        .catch(e=>{ if(!(e&&e.name==='AbortError')) toast('Teilen ging nicht – nimm „Speichern“'); });
+      return;
+    }
+  }catch(_){}
+  doDownload();
+}
+function doDownload(){
+  if(!READY) return;
+  const a=document.createElement('a'); a.href=URL.createObjectURL(READY.blob); a.download=READY.name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },8000);
+  toast('Datei wird gespeichert');
 }
 async function exportSession(sid){ const all=await DB.all('sessions'); const s=all.find(x=>x.id===sid); if(!s) return;
-  const obj=await assemble(s); return shareJSON(obj,fileName(s)); }
+  const obj=await assemble(s); return prepFile(obj,fileName(s)); }
 async function exportAll(){ const all=(await DB.all('sessions')).sort((a,b)=>a.updated-b.updated);
+  if(!all.length){ toast('Noch keine Sessions'); return; }
   const list=[]; for(const s of all) list.push(await assemble(s));
   const d=new Date(), p=n=>String(n).padStart(2,'0');
-  return shareJSON({schema:SCHEMA+'+multi',sessions:list},'torwartlabor_alle_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json'); }
+  return prepFile({schema:SCHEMA+'+multi',sessions:list},'torwartlabor_alle_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json'); }
 
 /* ---------------- Oberflaeche ---------------- */
 const css=`
-#labTop{display:flex;align-items:center;gap:8px;padding:2px 2px 10px}
+#labTop{display:flex;align-items:center;gap:8px;padding:2px 2px 10px 44px}
 #labTop .lt{font-weight:800;font-size:15px;letter-spacing:.2px;white-space:nowrap}
 #labTop .ld{font-size:12px;color:var(--tx3,#8b95a1);padding:3px 8px;border-radius:99px;background:#ffffff10}
 #labTop .sp{flex:1}
@@ -8070,9 +8090,10 @@ const css=`
 #labRec{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 8px #ff4d4d;margin-right:6px;animation:labPulse 1.6s infinite}
 @keyframes labPulse{50%{opacity:.35}}
 .labOv{position:fixed;inset:0;z-index:5000;display:none;align-items:flex-start;justify-content:center;overflow:auto;
-  background:radial-gradient(120% 80% at 50% 0%,#14202a 0%,#070a0e 60%);padding:max(22px,env(safe-area-inset-top)) 16px 40px;color:#e8edf2;
+  background:radial-gradient(120% 80% at 50% 0%,#14202a 0%,#070a0e 60%);padding:max(58px,calc(env(safe-area-inset-top) + 46px)) 16px 40px;color:#e8edf2;
   font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
 .labOv.on{display:flex}
+#labShareOv{z-index:6500;background:#070a0ef0}
 .labCard{width:100%;max-width:460px}
 .labCard h1{font-size:28px;margin:10px 0 4px;letter-spacing:.2px}
 .labCard .sub{color:#9aa6b2;font-size:14px;line-height:1.45;margin:0 0 18px}
@@ -8100,7 +8121,7 @@ const css=`
 .labZones{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:6px}
 .labZones div{flex:1;border-radius:8px 8px 3px 3px;background:#45A83C;position:relative;min-height:3px}
 .labZones div span{position:absolute;top:-17px;left:0;right:0;text-align:center;font-size:11px;color:#c4ccd4}
-#labToast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#0d1218f2;border:1px solid #ffffff22;color:#e8edf2;
+#labToast{position:fixed;left:50%;bottom:28px;z-index:7000;transform:translateX(-50%);background:#0d1218f2;border:1px solid #ffffff22;color:#e8edf2;
   padding:10px 14px;border-radius:12px;font-size:14px;z-index:6000;display:none;font-family:-apple-system,Inter,system-ui,sans-serif}
 /* TFoos-Huelle ausblenden: nur das Spiel bleibt */
 body.lab #homeBtn,body.lab #statsBtn,body.lab #gearBtn,body.lab #chPauseBtn,body.lab #chBar,body.lab #trainReset,
@@ -8133,6 +8154,12 @@ function injectUI(){
   pv.innerHTML=`<div class="labCard" style="margin-top:18vh;text-align:center"><h1>Pause</h1><p class="sub">Die Aufnahme ist angehalten. Die Pause wird nicht mitgezählt.</p>
     <button class="labGo" id="labResume">▶ Weiter</button><button class="labBtn" id="labEnd2" style="width:100%;padding:14px">Session beenden</button></div>`;
   document.body.appendChild(pv);
+  const sv=document.createElement('div'); sv.className='labOv'; sv.id='labShareOv';
+  sv.innerHTML=`<div class="labCard" style="margin-top:14vh;text-align:center"><h1>Datei bereit</h1><p class="sub" id="labShareInfo"></p>
+    <button class="labGo" id="labShareBtn">Teilen …</button>
+    <div style="display:flex;gap:8px"><button class="labBtn" style="flex:1;padding:14px" id="labDlBtn">Speichern</button><button class="labBtn" style="flex:1;padding:14px" id="labShareClose">Schließen</button></div>
+    <p class="labNote" style="margin-top:14px">Am einfachsten: „Teilen …“ → Claude oder „In Dateien sichern“, dann hier in den Chat schicken.</p></div>`;
+  document.body.appendChild(sv);
   const to=document.createElement('div'); to.id='labToast'; document.body.appendChild(to);
 
   let selD=lsGet('diff',1);
@@ -8145,7 +8172,10 @@ function injectUI(){
   $('labResume').addEventListener('click',()=>pauseLab(false));
   $('labEnd').addEventListener('click',()=>endSession());
   $('labEnd2').addEventListener('click',()=>{ $('labPauseOv').classList.remove('on'); endSession(); });
-  $('labExpAll').addEventListener('click',()=>exportAll().then(r=>toast(r==='abgebrochen'?'Abgebrochen':'Export bereit')));
+  $('labExpAll').addEventListener('click',()=>exportAll());
+  $('labShareBtn').addEventListener('click',doShare);
+  $('labDlBtn').addEventListener('click',doDownload);
+  $('labShareClose').addEventListener('click',()=>$('labShareOv').classList.remove('on'));
 }
 function toast(t){ const e=$('labToast'); e.textContent=t; e.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(()=>e.style.display='none',2600); }
 function pauseLab(on){
@@ -8167,10 +8197,10 @@ async function refreshList(){
   if(!all.length){ el.innerHTML='<div class="labNote">Noch keine.</div>'; return; }
   el.innerHTML=all.map(s=>{ const m=s.summary||{}; const st=s.meta&&s.meta.settings||{};
     return `<div class="it" data-id="${s.id}"><div class="tx"><b>${fmtDate(new Date(s.meta.start).getTime())}</b> · ${DIFFL[st.chDiff]||''}${s.state==='laeuft'?' · <span style="color:#ffcf66">unterbrochen</span>':''}<br>
-      <small>${m.shots||0} Schüsse · ${m.rate!=null?m.rate+' %':'–'} Tore · ${Math.round((m.playSec||0)/60)} min</small></div>
+      <small>${m.shots||0} Schüsse · ${m.rate!=null?Math.round(m.rate)+' %':'–'} Tore · ${Math.round((m.playSec||0)/60)} min</small></div>
       <button class="labBtn" data-x="exp">Export</button><button class="labBtn" data-x="del" style="padding:10px">✕</button></div>`; }).join('');
   el.querySelectorAll('.it').forEach(it=>{
-    it.querySelector('[data-x="exp"]').onclick=()=>exportSession(it.dataset.id).then(r=>toast(r==='abgebrochen'?'Abgebrochen':'Export bereit'));
+    it.querySelector('[data-x="exp"]').onclick=()=>exportSession(it.dataset.id);
     it.querySelector('[data-x="del"]').onclick=()=>{ if(confirm('Diese Session löschen? Exportierte Dateien bleiben erhalten.')) DB.del(it.dataset.id).then(refreshList); };
   });
 }
@@ -8190,7 +8220,7 @@ function showEnd(sess){
    <button class="labGo" id="labExpNow">Datei exportieren</button>
    <div style="display:flex;gap:8px"><button class="labBtn" style="flex:1;padding:14px" id="labNew">Neue Session</button></div>`;
   $('labEndOv').classList.add('on');
-  $('labExpNow').onclick=()=>exportSession(sess.id).then(r=>toast(r==='abgebrochen'?'Abgebrochen':'Export bereit'));
+  $('labExpNow').onclick=()=>exportSession(sess.id);
   $('labNew').onclick=()=>{ $('labEndOv').classList.remove('on'); L=null; showStart(); };
 }
 
@@ -8205,7 +8235,7 @@ try{ showScreen('game'); }catch(_){}
 showStart();
 
 /* fuer Tests */
-window.__lab={ get L(){ return L; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
+window.__lab={ get L(){ return L; }, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
 })();
 
 </script>
