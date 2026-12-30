@@ -2706,7 +2706,7 @@ const AUDIO=(function(){
     decoding=Promise.all([
       Promise.resolve(null).then(function(b){ if(b){ musicBuf=b; TRACKS.menu=b;
         if(wantTrack==='menu') startMusic(); } }),
-      Promise.resolve(null).then(function(b){ if(b)goalBuf=b; })
+      load('torwart-labor/goal.mp3').then(function(b){ if(b)goalBuf=b; })
     ]).then(function(){ ready=true; });
     decoding.then(function(){
       Promise.resolve(null).then(function(b){ if(b){ TRACKS.waltz=b; if(wantTrack==='waltz') startMusic(); } });
