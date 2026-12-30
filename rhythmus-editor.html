@@ -8041,6 +8041,7 @@ function openList(){
   sh.innerHTML=`<h2>Rhythmen</h2>${l.length?'':'<p>Noch keine. Tippe auf „Aufnehmen“ und fahre bis zu 15 Sekunden.</p>'}
     ${l.map(r=>`<div class="it" data-id="${r.id}"><div class="tx"><b>${r.name}</b>${r.imported?' · <small>importiert</small>':''}<br><small>${fmt(r.created)} · ${r.dur.toFixed(1).replace('.',',')} s</small></div>
       <button class="eb" data-x="sel">Wählen</button><button class="eb" data-x="share">Teilen</button><button class="eb" data-x="ren">✎</button><button class="eb" data-x="del">✕</button></div>`).join('')}
+    <p style="font-size:13px;color:#8b95a1">Schießen gegen diese Rhythmen: im Torwart-Labor unter „Verteidigung → Rhythmen“. Ein Freund fügt deinen Code dort oder hier ein.</p>
     <h3>Code von einem Freund einfügen</h3><textarea id="edImp" placeholder="TRH1.…"></textarea>
     <div class="row" style="margin-top:8px"><button class="eb" id="edPaste">Einfügen</button><button class="eb pri" id="edImpGo">Übernehmen</button></div>`;
   sh.classList.add('on');
