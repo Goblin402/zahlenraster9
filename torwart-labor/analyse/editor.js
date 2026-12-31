@@ -79,6 +79,7 @@ body.ed #cv3d{visibility:visible}
 .sheet .row{display:flex;gap:8px;align-items:center}
 .sheet .it{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #ffffff12}
 .sheet .it .tx{flex:1;font-size:14px}.sheet .it small{color:#8b95a1}
+.edChk{width:24px;height:24px;flex:none;accent-color:#5FC24F}.eb:disabled{opacity:.4}
 .sheet textarea{width:100%;min-height:90px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px;font-family:ui-monospace,Menlo,monospace}
 .seg2{display:flex;gap:8px}.seg2 button{flex:1;padding:12px 6px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:14px}
 .seg2 button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
@@ -231,60 +232,42 @@ function playStep(now){
 }
 
 /* ---------------- Speicher & Teilen ---------------- */
-function listRh(){ return lsGet('list',[]); }
-function saveRh(rh){ const l=listRh().filter(x=>x.id!==rh.id); l.unshift(rh); lsSet('list',l.slice(0,60)); }
-function delRh(id){ lsSet('list',listRh().filter(x=>x.id!==id)); }
-/* Code: 30 Bilder/s, ganze Einheiten, Differenzen als Bytes -> base64url. "TRH1." + name + "." + daten */
-function encodeRh(rh){
-  const step=1000/30, n=Math.max(2,Math.round(rh.t[rh.t.length-1]/step)+1), bytes=[];
-  let pg=null, pd=null, i=0;
-  const at=(arr,tt)=>{ while(i<rh.t.length-2 && rh.t[i+1]<tt) i++; const u=clamp((tt-rh.t[i])/Math.max(1,rh.t[i+1]-rh.t[i]),0,1); return (arr[i]+(arr[i+1]-arr[i])*u)/10; };
-  const gs=[], ds=[];
-  for(let k=0;k<n;k++){ const tt=k*step; i=0; gs.push(Math.round(at(rh.g,tt))); }
-  for(let k=0;k<n;k++){ const tt=k*step; i=0; ds.push(Math.round(at(rh.d,tt))); }
-  const push16=v=>{ v=v&0xffff; bytes.push(v>>8,v&255); };
-  push16(n); push16(gs[0]); push16(ds[0]);
-  for(let k=1;k<n;k++){ bytes.push(clamp(gs[k]-gs[k-1],-127,127)&255, clamp(ds[k]-ds[k-1],-127,127)&255); }
-  let s=''; for(const b of bytes) s+=String.fromCharCode(b);
-  const name=encodeURIComponent(rh.name||'Rhythmus').replace(/\./g,'%2E');
-  return 'TRH1.'+name+'.'+btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-}
-function decodeRh(code){
-  code=(code||'').trim(); const m=code.match(/TRH1\.([^.\s]*)\.([A-Za-z0-9_-]+)/); if(!m) throw new Error('kein Code');
-  const name=decodeURIComponent(m[1]); let b=m[2].replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
-  const s=atob(b), by=[...s].map(c=>c.charCodeAt(0));
-  const r16=o=>{ let v=(by[o]<<8)|by[o+1]; if(v>32767) v-=65536; return v; };
-  const n=r16(0); let g=r16(2), d=r16(4); const t=[0], G=[g*10], D=[d*10];
-  for(let k=1;k<n;k++){ const dg=by[6+(k-1)*2], dd=by[7+(k-1)*2]; g+=(dg>127?dg-256:dg); d+=(dd>127?dd-256:dd);
-    t.push(Math.round(k*1000/30)); G.push(g*10); D.push(d*10); }
-  return { id:'r'+Date.now().toString(36), name, created:Date.now(), imported:true, dur:t[t.length-1]/1000, t, g:G, d:D, ver:ED_VER };
-}
-async function shareCode(rh){
-  const code=encodeRh(rh), text='TFoos-Torwartrhythmus „'+rh.name+'“: '+code;
-  try{ if(navigator.share){ await navigator.share({text}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
-  try{ await navigator.clipboard.writeText(code); toast('Code kopiert'); }catch(_){ prompt('Code kopieren:',code); }
-}
+const listRh=()=>RHY.list();
+function saveRh(rh){ if(!RHY.store([rh,...listRh().filter(x=>x.id!==rh.id)])) toast('Kein Platz mehr. Lösch erst ein paar Rhythmen.'); }
+function delRh(id){ RHY.store(listRh().filter(x=>x.id!==id)); }
+const encodeRh=RHY.enc;
+const says=w=>{ if(w==='kopiert') toast('Link kopiert'); else if(w==='datei') toast('Datei gespeichert'); };
+function shareCode(rh){ return RHY.shareLink([rh]).then(says); }
 
 /* ---------------- Blaetter ---------------- */
 function fmt(ms){ const d=new Date(ms), p=n=>String(n).padStart(2,'0'); return p(d.getDate())+'.'+p(d.getMonth()+1)+'. '+p(d.getHours())+':'+p(d.getMinutes()); }
+const pick=new Set();
 function openList(){
-  const sh=$('shList'), l=listRh();
+  const sh=$('shList'), l=listRh(); [...pick].forEach(i=>{ if(!l.some(r=>r.id===i)) pick.delete(i); });
   sh.innerHTML=`<h2>Rhythmen</h2>${l.length?'':'<p>Noch keine. Tippe auf „Aufnehmen“ und fahre bis zu 15 Sekunden.</p>'}
-    ${l.map(r=>`<div class="it" data-id="${r.id}"><div class="tx"><b>${r.name}</b>${r.imported?' · <small>importiert</small>':''}<br><small>${fmt(r.created)} · ${r.dur.toFixed(1).replace('.',',')} s</small></div>
-      <button class="eb" data-x="sel">Wählen</button><button class="eb" data-x="share">Teilen</button><button class="eb" data-x="ren">✎</button><button class="eb" data-x="del">✕</button></div>`).join('')}
-    <p style="font-size:13px;color:#8b95a1">Schießen gegen diese Rhythmen: im Torwart-Labor unter „Verteidigung → Rhythmen“. Ein Freund fügt deinen Code dort oder hier ein.</p>
-    <h3>Code von einem Freund einfügen</h3><textarea id="edImp" placeholder="TRH1.…"></textarea>
-    <div class="row" style="margin-top:8px"><button class="eb" id="edPaste">Einfügen</button><button class="eb pri" id="edImpGo">Übernehmen</button></div>`;
+    ${l.map(r=>`<div class="it" data-id="${r.id}"><input type="checkbox" class="edChk" aria-label="Zum Teilen auswählen" ${pick.has(r.id)?'checked':''}><div class="tx"><b>${RHY.esc(r.name)}</b>${r.imported?' · <small>importiert</small>':''}<br><small>${fmt(r.created)} · ${r.dur.toFixed(1).replace('.',',')} s</small></div>
+      <button class="eb" data-x="sel">Ansehen</button><button class="eb" data-x="ren">✎</button><button class="eb" data-x="del">✕</button></div>`).join('')}
+    ${l.length?`<h3>Mit Freunden teilen</h3><div class="row"><button class="eb" id="edAll">Alle wählen</button><button class="eb pri" id="edLink">Link schicken</button><button class="eb" id="edFile">Als Datei</button></div>
+    <p id="edShNote" style="font-size:13px;color:#8b95a1"></p>`:''}
+    <h3>Rhythmen von Freunden</h3><textarea id="edImp" placeholder="Code hier einfügen (TRH1.…), auch mehrere auf einmal"></textarea>
+    <div class="row" style="margin-top:8px"><button class="eb" id="edPaste">Einfügen</button><button class="eb" id="edOpen">Datei öffnen</button><button class="eb pri" id="edImpGo">Übernehmen</button></div>`;
   sh.classList.add('on');
+  let url=null, nr=0; const chosen=()=>listRh().filter(r=>pick.has(r.id));
+  const prep=()=>{ if(!l.length) return; const c=chosen(), n=++nr; url=null; $('edLink').disabled=$('edFile').disabled=!c.length; $('edAll').textContent=c.length===l.length?'Keine':'Alle wählen';
+    $('edShNote').textContent=c.length?(c.length===1?'„'+c[0].name+'“ ist ausgewählt.':c.length+' Rhythmen sind ausgewählt.')+' Dein Freund öffnet den Link und schießt 10 Schüsse dagegen.':'Hake oben an, welche du teilen willst.';
+    if(c.length) RHY.link(c).then(u=>{ if(n!==nr) return; url=u; if(u.length>4000) $('edShNote').textContent+=' Der Link wird dabei sehr lang. Falls er in deinem Messenger nicht klappt, nimm die Datei.'; }).catch(()=>{}); };
+  if(l.length){ $('edAll').onclick=()=>{ const all=chosen().length===l.length; pick.clear(); if(!all) l.forEach(r=>pick.add(r.id)); sh.querySelectorAll('.edChk').forEach(c=>c.checked=!all); prep(); }; $('edLink').onclick=()=>{ const c=chosen(); if(c.length) RHY.shareLink(c,url).then(says); }; $('edFile').onclick=()=>{ const c=chosen(); if(c.length) RHY.shareFile(c).then(says); }; }
+  prep();
+  const nimm=t=>{ const q=RHY.take(t); toast(RHY.msg(q)); if(!q.ids.length) return; if(q.ids.length===1&&q.first){ ST.cur=q.first; $('edPlay').disabled=false; $('edMore').disabled=false; sh.classList.remove('on'); startPlay(q.first); } else openList(); };
+  $('edOpen').onclick=()=>RHY.pick(nimm);
   sh.querySelectorAll('.it').forEach(it=>{ const r=listRh().find(x=>x.id===it.dataset.id);
     it.querySelector('[data-x="sel"]').onclick=()=>{ ST.cur=r; $('edPlay').disabled=false; $('edMore').disabled=false; sh.classList.remove('on'); startPlay(r); };
-    it.querySelector('[data-x="share"]').onclick=()=>shareCode(r);
+    it.querySelector('.edChk').onchange=ev=>{ ev.target.checked?pick.add(r.id):pick.delete(r.id); prep(); };
     it.querySelector('[data-x="ren"]').onclick=()=>{ const n=prompt('Name',r.name); if(n){ r.name=n.slice(0,40); saveRh(r); openList(); } };
     it.querySelector('[data-x="del"]').onclick=()=>{ if(confirm('„'+r.name+'“ löschen?')){ delRh(r.id); openList(); } };
   });
   $('edPaste').onclick=()=>{ try{ navigator.clipboard.readText().then(t=>$('edImp').value=t); }catch(_){ $('edImp').focus(); } };
-  $('edImpGo').onclick=()=>{ try{ const r=decodeRh($('edImp').value); saveRh(r); ST.cur=r; $('edPlay').disabled=false; $('edMore').disabled=false; toast('„'+r.name+'“ übernommen'); sh.classList.remove('on'); startPlay(r); }
-    catch(_){ toast('Code nicht erkannt'); } };
+  $('edImpGo').onclick=()=>nimm($('edImp').value);
 }
 
 /* ---------------- Bot-Test: wo ist dein Rhythmus verwundbar? ---------------- */
@@ -340,7 +323,7 @@ function sideName(x){ const f=(x-AIML)/(AIMR-AIML); return f<0.33?'links':(f>0.6
 function openBot(rh){
   if(!rh) return; const A=analyzeRh(rh), sh=$('shBot');
   const ref=0.6;   // Survival-Zufallsverteidigung (Mittel), gemessen mit Test-Bots
-  sh.innerHTML=`<h2>Bot-Test: „${rh.name}“</h2>
+  sh.innerHTML=`<h2>Bot-Test: „${RHY.esc(rh.name)}“</h2>
     <p>Ein Bot mit 250 ms Reaktionszeit schießt in jedem Moment in die größte Lücke, die er sieht. Außerdem prüfe ich für jeden Moment, wie viel vom Tor überhaupt treffbar wäre.</p>
     <div class="kp"><div><b>${Math.round(A.botRate*100)} %</b><span>Bot trifft</span></div><div><b>${Math.round(A.open*100)} %</b><span>Tor im Schnitt offen</span></div><div><b>${Math.round(ref*100)} %</b><span>Survival-Torwart</span></div></div>
     <canvas id="edCanvas"></canvas>
@@ -366,5 +349,5 @@ try{ showScreen('game'); }catch(_){}
 fit();
 window.addEventListener('resize',()=>setTimeout(fit,60));
 requestAnimationFrame(frame);
-window.__ed={ ST, encodeRh, decodeRh, analyzeRh, listRh, saveRh, fit, startPlay, VIEWS };
+window.__ed={ ST, encodeRh, analyzeRh, listRh, saveRh, fit, startPlay, VIEWS };
 })();

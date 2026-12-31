@@ -5,7 +5,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const LAB_VER='lab-3.2';
+const LAB_VER='lab-3.3';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
@@ -45,7 +45,7 @@ const DB={ db:null,
 let L=null;                       // laufende Session
 const PR={ on:false, p:1/3, deltaFr:0.12, ramp:0.25, plan:null, active:null, appliedG:0, appliedD:0 };
 /* Rhythmus-Duell: Verteidigung kommt aus dem Rhythmus-Editor (eigene oder Code von Freunden) */
-const RH={ mode:'survival', list:[], queue:[], active:null, perRound:5, roundShots:0, roundGoals:0 };
+const RH={ mode:'survival', list:[], queue:[], active:null, perRound:10, per:{}, roundShots:0, roundGoals:0 };
 /* Echtes Tempo, gemessen in Colins Video: Schuss 8,6 m/s ueber 300 mm bis zum Tor, Ziehen bis 0,72 m/s mit Anfahren (im Schnitt 0,57).
    Das Spielfeld ist in der Tiefe verkuerzt, darum zaehlt die echte Flugzeit (35 ms). */
 const TP={ real:false, vp:.72*1000*UMM, acc:9600*UMM, min:.06, shot:5200 /* = 2 Bilder bei 60/s, ca. 33 ms */, t:0 };
@@ -109,18 +109,7 @@ function lnTap(tx){                                                             
 function lnResult(res){ const q=LN.tap; if(!q) return; LN.tap=null;
   const p=BR.learn(LN.m,LN.ctx,q.t,q.op,q.gr,q.b,res); LN.ctx={pb:q.b,pr:res}; lnSave();
   ev('learn',{n:L.cur?L.cur.n:null,p:Math.round(p*1000)/1000,b:q.b}); }
-function rhList(){ try{ return JSON.parse(localStorage.getItem('trhy_list')||'[]'); }catch(_){ return []; } }
-function rhSave(r){ const l=rhList().filter(x=>x.id!==r.id); l.unshift(r); try{ localStorage.setItem('trhy_list',JSON.stringify(l.slice(0,60))); }catch(_){} }
-function decodeRh(code){
-  code=(code||'').trim(); const m=code.match(/TRH1\.([^.\s]*)\.([A-Za-z0-9_-]+)/); if(!m) throw new Error('kein Code');
-  const name=decodeURIComponent(m[1]); let b=m[2].replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
-  const st=atob(b), by=[...st].map(c=>c.charCodeAt(0));
-  const r16=o=>{ let v=(by[o]<<8)|by[o+1]; if(v>32767) v-=65536; return v; };
-  const n=r16(0); let g=r16(2), d=r16(4); const t=[0], G=[g*10], D=[d*10];
-  for(let k=1;k<n;k++){ const dg=by[6+(k-1)*2], dd=by[7+(k-1)*2]; g+=(dg>127?dg-256:dg); d+=(dd>127?dd-256:dd);
-    t.push(Math.round(k*1000/30)); G.push(g*10); D.push(d*10); }
-  return { id:'r'+Date.now().toString(36), name, created:Date.now(), imported:true, dur:t[t.length-1]/1000, t, g:G, d:D };
-}
+const rhList=()=>RHY.list();
 function rhPos(rh,ms){ const T=rh.t; let lo=0, hi=T.length-1;
   if(ms<=T[0]) return [rh.g[0]/10,rh.d[0]/10]; if(ms>=T[hi]) return [rh.g[hi]/10,rh.d[hi]/10];
   while(hi-lo>1){ const m=(lo+hi)>>1; if(T[m]<=ms) lo=m; else hi=m; }
@@ -178,7 +167,7 @@ function startSession(d,opts){
   const sp=(opts&&opts.sp!=null)?opts.sp:.5; restX=GL+goalW*sp; nudgeTarget=restX;
   TP.real=!!(opts&&opts.real); TP.t=0;
   LN.on=RH.mode==='learn'; LN.ctx={pb:null,pr:null}; LN.tap=null; LN.lastG=LN.lastR=null; LN.dec=LN.ex=0; if(LN.on) lnLoad(sp); RL.on=RH.mode==='robot'; RL.m=RL.on?RB.fresh():null;
-  RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0;
+  RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0; RH.per={}; RH.perRound=(opts&&opts.per)||10;
   const now=clk();
   L={ id:'s'+Date.now().toString(36), t0:now, wall0:Date.now(), diff:d,
       fr:newFrames(), ev:[], n:0, lastF:-1e9, chunk:0, flF:0, flE:0, lastFlush:now,
@@ -239,7 +228,7 @@ function sample(now){
   /* Zeit abgelaufen (Survival-Uhr) */
   if(missed>L.lastMissed){ L.lastMissed=missed; L.st.timeouts++;
     ev('timeout',{n:L.cur?L.cur.n:null,rhythm:RH.active?RH.active.rh.id:null},readyStart);
-    if(RH.mode==='rhythm'){ RH.roundShots++; if(RH.roundShots>=RH.perRound){ setTimeout(roundDone,300); } }
+    if(RH.mode==='rhythm'){ RH.roundShots++; rhCount(false); if(RH.roundShots>=RH.perRound){ setTimeout(roundDone,300); } }
     newAttempt(readyStart); }
   if(now-L.lastFlush>FLUSH_MS) flush(false);
 }
@@ -353,7 +342,7 @@ recordShot=function(res){
                rhythm:RH.active?RH.active.rh.id:null});
   lastRead=null;
   if(LN.on) lnResult(r); if(RL.on) RB.result(RL.m,r!=='goal');
-  if(RH.mode==='rhythm'){ RH.roundShots++; if(r==='goal') RH.roundGoals++; if(RH.roundShots>=RH.perRound) setTimeout(roundDone,1200); }
+  if(RH.mode==='rhythm'){ RH.roundShots++; if(r==='goal') RH.roundGoals++; rhCount(r==='goal'); if(RH.roundShots>=RH.perRound) setTimeout(roundDone,1200); }
   updLabHud();
 };
 
@@ -458,6 +447,9 @@ const css=`
 .labKpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .labKpi div{background:#ffffff0a;border:1px solid #ffffff12;border-radius:14px;padding:10px 6px;text-align:center}
 .labKpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.labKpi span{font-size:11px;color:#8b95a1}
+.labRow{display:flex;gap:8px;margin-top:10px}.labRow .labBtn{flex:1;min-height:44px}.labBtn:disabled{opacity:.4}
+#labRhHello{display:none;margin:0 0 14px;padding:16px;border-radius:16px;background:#45A83C24;border:1px solid #5FC24F66}#labRhHello b{font-size:18px}#labRhHello p{margin:6px 0 12px;font-size:14px;line-height:1.45;color:#dfe6ec}
+.labPer{margin:16px 0 4px;text-align:left;font-size:14px;max-height:34vh;overflow:auto}.labPer>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #ffffff14;color:#dfe6ec}.labPer span:last-child{white-space:nowrap}
 .labNote{font-size:12px;color:#8b95a1;line-height:1.45}
 .labZones{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:6px}
 .labZones div{flex:1;border-radius:8px 8px 3px 3px;background:#45A83C;position:relative;min-height:3px}
@@ -480,13 +472,20 @@ function injectUI(){
   ov.innerHTML=`<div class="labCard">
     <h1>Torwart-Labor</h1>
     <p class="sub">Mit echten Leonhart-Maßen (Tor 205, Ball 35, Fuß 22 mm). Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
+    <div id="labRhHello"><b></b><p>Du schießt 10 Schüsse gegen die Rhythmen aus dem Link. Tipp auf die Leiste unter dem Tor, dorthin geht der Ball.</p><button class="labGo" id="labRhHelloGo" style="margin:0">Losschießen</button></div>
     <div class="labBox"><h3>Verteidigung</h3><div class="labSeg" id="labDefSeg">
       <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="robot">Trainiert<small>KI, übt gegen dein Ebenbild</small></button><button data-m="rhythm">Rhythmen<small>selbst / Freunde</small></button></div>
       <div id="labLnBox" style="display:none;margin-top:12px"><p class="labNote" id="labLnTxt" style="margin:0 0 8px"></p><button class="labBtn" id="labLnReset">Gelerntes zurücksetzen</button></div>
       <div id="labRhBox" style="display:none;margin-top:12px"><div id="labRhList" class="labList"></div>
-        <textarea id="labRhCode" placeholder="Code eines Freundes einfügen (TRH1.…)" style="width:100%;min-height:64px;margin-top:10px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px"></textarea>
-        <div style="display:flex;gap:8px;margin-top:8px"><button class="labBtn" id="labRhAdd">Code übernehmen</button></div>
-        <p class="labNote" style="margin:8px 0 0">5 Schüsse pro Runde. Jeder Versuch spielt einen zufälligen der gewählten Rhythmen von vorne ab – du hast so lange Zeit, wie der Rhythmus dauert.</p></div></div>
+        <div class="labRow" id="labRhSel"><button class="labBtn" data-a="alle">Alle wählen</button><button class="labBtn" data-a="keine">Keine</button></div>
+        <div style="margin:14px 0 6px;font-weight:600">Schüsse pro Runde</div><div class="labSeg" id="labPerSeg"><button data-n="5">5</button><button data-n="10">10</button><button data-n="20">20</button></div>
+        <div style="margin:16px 0 6px;font-weight:600">Mit Freunden teilen</div>
+        <div class="labRow"><button class="labBtn" id="labRhLink">Link schicken</button><button class="labBtn" id="labRhFile">Als Datei</button></div>
+        <p class="labNote" id="labRhNote" style="margin:8px 0 0"></p>
+        <div style="margin:16px 0 6px;font-weight:600">Rhythmen von Freunden</div>
+        <textarea id="labRhCode" placeholder="Code hier einfügen (TRH1.…), auch mehrere auf einmal" style="width:100%;min-height:64px;margin-top:10px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px"></textarea>
+        <div class="labRow" style="margin-top:8px"><button class="labBtn" id="labRhAdd">Code übernehmen</button><button class="labBtn" id="labRhOpen">Datei öffnen</button></div>
+        <p class="labNote" style="margin:8px 0 0">Jeder Versuch spielt einen zufälligen der gewählten Rhythmen von vorne ab – du hast so lange Zeit, wie der Rhythmus dauert.</p></div></div>
     <div class="labBox"><h3>Auflagepunkt</h3><div class="labSeg labPos" id="labPosSeg">${SPOS.map(([v,n])=>`<button data-v="${v}">${n}</button>`).join('')}</div></div>
     <div class="labBox"><h3>Balltempo</h3><div class="labSeg" id="labTpSeg">
       <button data-r="1">Echt<small>31 km/h, wie dein Schuss</small></button><button data-r="0">TFoos<small>langsamer, wie in der App</small></button></div></div>
@@ -524,11 +523,23 @@ function injectUI(){
   sw.addEventListener('click',()=>{ lsSet('probes',!lsGet('probes',false)); syncSw(); }); syncSw();
   let selM=lsGet('defmode','survival'); const sel=new Set(lsGet('rhsel',[]));
   const dseg=$('labDefSeg');
-  const renderRh=()=>{ const l=rhList(); const box=$('labRhList');
-    if(!l.length){ box.innerHTML='<div class="labNote">Noch keine Rhythmen. Fahr welche im Rhythmus-Editor oder füge unten einen Code ein.</div>'; return; }
-    box.innerHTML=l.map(r=>`<div class="it"><div class="tx"><b>${r.name}</b>${r.imported?' <small>· von einem Freund</small>':''}<br><small>${(r.dur||0).toFixed(1).replace('.',',')} s</small></div>
+  /* Link vorab bauen: Safari oeffnet das Teilen-Fenster nur direkt nach dem Tippen */
+  let shUrl=null, shN=0; const chosen=()=>rhList().filter(r=>sel.has(r.id));
+  const shPrep=()=>{ const c=chosen(), n=++shN; shUrl=null; $('labRhLink').disabled=$('labRhFile').disabled=!c.length; $('labRhNote').textContent=c.length?(c.length===1?'„'+c[0].name+'“ ist ausgewählt.':c.length+' Rhythmen sind ausgewählt.'):'Wähle oben aus, welche du teilen willst.';
+    if(c.length) RHY.link(c).then(u=>{ if(n!==shN) return; shUrl=u; if(u.length>4000) $('labRhNote').textContent+=' Der Link wird dabei sehr lang. Falls er in deinem Messenger nicht klappt, nimm die Datei.'; }).catch(()=>{}); };
+  const says=w=>{ if(w==='kopiert') toast('Link kopiert'); else if(w==='datei') toast('Datei gespeichert'); };
+  $('labRhLink').addEventListener('click',()=>{ const c=chosen(); if(c.length) RHY.shareLink(c,shUrl).then(says); });
+  $('labRhFile').addEventListener('click',()=>{ const c=chosen(); if(c.length) RHY.shareFile(c).then(says); });
+  $('labRhSel').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; sel.clear(); if(b.dataset.a==='alle') rhList().forEach(r=>sel.add(r.id)); lsSet('rhsel',[...sel]); renderRh(); });
+  let per=lsGet('rhper',10); const perSeg=$('labPerSeg'), syncPer=()=>perSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.n===per)); perSeg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; per=+b.dataset.n; lsSet('rhper',per); syncPer(); }); syncPer();
+  /* Paket uebernehmen: genau diese Rhythmen sind danach ausgewaehlt */
+  const rhTake=(text,only)=>{ const q=RHY.take(text); toast(RHY.msg(q)); if(!q.ids.length) return q; if(only) sel.clear(); q.ids.forEach(i=>sel.add(i)); lsSet('rhsel',[...sel]); renderRh(); return q; };
+  $('labRhOpen').addEventListener('click',()=>RHY.pick(t=>rhTake(t,true)));
+  const renderRh=()=>{ const l=rhList(); $('labRhSel').style.display=l.length>1?'flex':'none'; const box=$('labRhList');
+    if(!l.length){ box.innerHTML='<div class="labNote">Noch keine Rhythmen. Fahr welche im Rhythmus-Editor oder füge unten einen Code ein.</div>'; shPrep(); return; }
+    box.innerHTML=l.map(r=>`<div class="it"><div class="tx"><b>${RHY.esc(r.name)}</b>${r.imported?' <small>· von einem Freund</small>':''}<br><small>${(r.dur||0).toFixed(1).replace('.',',')} s</small></div>
       <button class="labSw ${sel.has(r.id)?'on':''}" data-id="${r.id}"></button></div>`).join('');
-    box.querySelectorAll('.labSw').forEach(b=>b.onclick=()=>{ const id=b.dataset.id; if(sel.has(id)) sel.delete(id); else sel.add(id); lsSet('rhsel',[...sel]); b.classList.toggle('on'); }); };
+    box.querySelectorAll('.labSw').forEach(b=>b.onclick=()=>{ const id=b.dataset.id; if(sel.has(id)) sel.delete(id); else sel.add(id); lsSet('rhsel',[...sel]); b.classList.toggle('on'); shPrep(); }); shPrep(); };
   TP.real=!!lsGet('realspeed',true); const tseg=$('labTpSeg');
   const syncTp=()=>{ tseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.r==='1')===TP.real)); if(LN.info) LN.info(); };
   tseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; TP.real=b.dataset.r==='1'; lsSet('realspeed',TP.real); syncTp(); }); syncTp();
@@ -543,12 +554,18 @@ function injectUI(){
     $('labRhBox').style.display=selM==='rhythm'?'block':'none'; $('labDiffBox').style.display=selM==='rhythm'?'none':'block';
     $('labProbeSw').closest('.labBox').style.display=selM==='survival'?'block':'none'; $('labLnBox').style.display=selM==='learn'?'block':'none'; if(selM==='rhythm') renderRh(); };
   dseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; selM=b.dataset.m; lsSet('defmode',selM); syncDef(); }); syncDef();
-  $('labRhAdd').addEventListener('click',()=>{ try{ const r=decodeRh($('labRhCode').value); rhSave(r); sel.add(r.id); lsSet('rhsel',[...sel]); $('labRhCode').value=''; renderRh(); toast('„'+r.name+'“ übernommen'); }catch(_){ toast('Code nicht erkannt'); } });
+  $('labRhAdd').addEventListener('click',()=>{ if(rhTake($('labRhCode').value,false).ids.length) $('labRhCode').value=''; });
+  /* Link vom Freund geoeffnet: uebernehmen, auswaehlen, 10 Schuesse einstellen */
+  const fromLink=()=>RHY.fromHash().then(t=>{ if(t==null) return; history.replaceState(null,'',location.pathname+location.search); if(L&&!L.ended){ rhTake(t,true); return; } const q=rhTake(t,true); if(!q.ids.length) return; selM='rhythm'; lsSet('defmode',selM); per=10; lsSet('rhper',10); syncPer(); syncDef();
+      const h=$('labRhHello'); h.style.display='block'; h.querySelector('b').textContent=q.ids.length===1?'Du wurdest herausgefordert!':q.ids.length+' Rhythmen warten auf dich'; $('labStart').scrollTop=0; })
+    .catch(e=>{ history.replaceState(null,'',location.pathname+location.search); toast(e&&e.message==='alt'?'Dein Browser ist zu alt für den Link. Lass dir die Datei schicken.':'Der Link ist unvollständig. Lass dir die Datei schicken.'); });
+  fromLink(); window.addEventListener('hashchange',fromLink);
+  $('labRhHelloGo').addEventListener('click',()=>{ $('labRhHello').style.display='none'; $('labGo').click(); });
   $('labRoundNext').addEventListener('click',nextRound);
   $('labRoundEnd').addEventListener('click',()=>{ $('labRoundOv').classList.remove('on'); endSession(); });
   $('labGo').addEventListener('click',()=>{
     let opts={learn:selM==='learn',robot:selM==='robot'};
-    if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l}; }
+    if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l,per}; }
     opts.sp=selP; opts.real=!!lsGet('realspeed',true);
     try{ AUDIO.start(); }catch(_){} $('labStart').classList.remove('on'); startSession(selD,opts); });
   $('labPause').addEventListener('click',()=>pauseLab(true));
@@ -568,14 +585,15 @@ function pauseLab(on){
     ev('resume',{},now);
     if(ball.phase==='idle'){ readyStart=now; newAttempt(now); } }
 }
+function rhCount(tor){ const a=RH.active&&RH.active.rh; if(!a) return; const q=RH.per[a.id]||(RH.per[a.id]={name:a.name,n:0,g:0}); q.n++; if(tor) q.g++; }
 function roundDone(){
   if(!L||L.ended||RH.mode!=='rhythm') return;
   paused=true; ev('round_end',{shots:RH.roundShots,goals:RH.roundGoals}); flush(false);
   const ov=$('labRoundOv');
-  $('labRoundTxt').innerHTML=`<b style="font-size:44px">${RH.roundGoals} / ${RH.roundShots}</b><br>Tore gegen ${RH.list.length===1?'„'+RH.list[0].name+'“':RH.list.length+' Rhythmen'}`;
+  $('labRoundTxt').innerHTML=`<b style="font-size:44px">${RH.roundGoals} / ${RH.roundShots}</b><br>Tore gegen ${RH.list.length===1?'„'+RHY.esc(RH.list[0].name)+'“':RH.list.length+' Rhythmen'}`+(RH.list.length>1?'<div class="labPer">'+Object.values(RH.per).sort((a,b)=>a.g/a.n-b.g/b.n).map(q=>`<div><span>${RHY.esc(q.name)}</span><span>${q.g} / ${q.n}</span></div>`).join('')+'</div>':'');
   ov.classList.add('on');
 }
-function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
+function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; RH.per={}; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
 function labFit(){ const w=cv3.parentElement.clientWidth||366, h=Math.round(clamp(window.innerHeight-340,250,w*1.25)); cv3.style.width='100%'; cv3.style.height=h+'px'; VZ.resize(w,h); const b=$('labView'); if(b) b.style.top=(cv3.offsetTop+h-40)+'px'; }
 window.addEventListener('resize',()=>setTimeout(()=>{ if(L&&!L.ended) labFit(); },80));
 function viewBtn(){ if($('labView')) return; const N={normal:'Normal',leicht:'Leicht vorgelehnt',vor:'Vorgelehnt',hoch:'Von oben'}, K=Object.keys(N), b=document.createElement('button'); b.id='labView';
@@ -642,5 +660,5 @@ try{ showScreen('game'); }catch(_){}
 showStart();
 
 /* fuer Tests */
-window.__lab={ aimInv:x=>GL+(x-AIML)/(AIMR-AIML)*goalW, get L(){ return L; }, LN, BR, RH, decodeRh, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
+window.__lab={ aimInv:x=>GL+(x-AIML)/(AIMR-AIML)*goalW, get L(){ return L; }, LN, BR, RH, rhList, doShare, doDownload, get READY(){ return READY; }, startSession, endSession, flush, assemble, DB, PR, freeGaps, snap, summary, exportSession, refreshList };
 })();
