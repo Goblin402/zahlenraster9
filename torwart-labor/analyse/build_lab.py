@@ -40,7 +40,8 @@ from realdims import real
 s = real(s)
 # 6) Labor-Skript ans Ende
 idx = s.rfind('</body>')
-lab = pathlib.Path('/home/claude/tf/rhyshare.js').read_text(encoding='utf-8') + '\n' + lab
+klang = '' if 'editor.js' in str(sys.argv) else 'window.__HALT=' + pathlib.Path('/home/claude/tf/st/halt.json').read_text().strip() + ';\n' + pathlib.Path('/home/claude/tf/klang.js').read_text(encoding='utf-8') + '\n'
+lab = pathlib.Path('/home/claude/tf/rhyshare.js').read_text(encoding='utf-8') + '\n' + klang + lab
 s = s[:idx] + '<script>\n' + pathlib.Path('/home/claude/tf/scene3d.js').read_text(encoding='utf-8') + '\n</script>\n<script>\n' + lab + '\n</script>\n' + s[idx:]
 out_path.write_text(s, encoding='utf-8')
 print('ok', out_path, len(s))

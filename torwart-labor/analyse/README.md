@@ -15,3 +15,4 @@
 - `daten.py` schreibt ein Spiel nach `tony/daten/<spiel>.json`, `mkbot.py` fasst alle Spiele zu `stuermer/tony.json` zusammen, `ttrain.py` trainiert sein Netz (`tonyhirn.json`), `build_lab.py` baut alles ein.
 - Mehr Daten: neues Spiel messen, Datei in `tony/daten/` legen, `mkbot.py` laufen lassen, neu bauen.
 - Trefferquote prüfen: `stuermer/tonysim.js`. Mit einem Netz, das Pascal nicht kannte, ca. 70 % gegen Pascals Abwehr; echter Tony 15 von 20.
+- `klang.js`: echte Geräusche für gehalten (je 5 für Zweierreihe und Torwart), Pfosten und Tipper, ersetzt `AUDIO.save` in beiden Laboren. Ausgeschnitten mit `tony/haltton.py`.

@@ -26,14 +26,9 @@ window.__slideT=d=>{ if(ST.path) return (ST.path.p.length-1)/60; const r=TP.vp*T
 const _updateBall=updateBall;
 updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; const q=ball.targetX-ball.x;
     /* Tony: seine echte Bahn Bild fuer Bild, dann der Schuss */
-    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; for(const t of ST.path.t) if((ST.path.f||0)<t[1]&&f>=t[1]) tipp(); ST.path.f=f; if(f>=p.length-1){ ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); shooterX=ball.x; } return; }
+    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; for(const t of ST.path.t) if((ST.path.f||0)<t[1]&&f>=t[1]) KLANG.tipp(); ST.path.f=f; if(f>=p.length-1){ ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); shooterX=ball.x; } return; }
     if(TP.t+dt/2<TP.min-1e-9&&Math.abs(q)<=sidePx()*dt){ ball.x=ball.targetX-(q<0?-.01:.01); shooterX=ball.x; } else _updateBall(dt,now); TP.t+=dt/2; } else { TP.t=0; _updateBall(dt,now); } };
 updateReaction=function(){};
-/* Tipp: Fuss setzt wieder auf dem Ball auf. Fuenf echte Tipper von Tony, aus den Clips herausgeloest */
-const TO={ c:null, v:[], i:-1, n:0 };
-function tonAn(){ try{ if(!TO.c){ const AC=window.AudioContext||window.webkitAudioContext; TO.c=new AC(); const D=window.__TIPP; TO.v=D.v.map(b=>{ const r=atob(b), n=r.length/2, a=TO.c.createBuffer(1,n,D.hz), d=a.getChannelData(0); for(let i=0;i<n;i++){ const x=r.charCodeAt(2*i)|(r.charCodeAt(2*i+1)<<8); d[i]=(x>32767?x-65536:x)/32768; } return a; }); } if(TO.c.state!=='running') TO.c.resume(); }catch(_){} }
-function tipp(){ TO.n++; try{ const a=AUDIO.state; if(!TO.c||TO.c.state!=='running'||!a.sfxOn) return; let i; do i=Math.floor(Math.random()*TO.v.length); while(i===TO.i&&TO.v.length>1); TO.i=i; const s=TO.c.createBufferSource(), g=TO.c.createGain(); s.buffer=TO.v[i]; s.playbackRate.value=.96+Math.random()*.08; g.gain.value=a.masterVol*a.sfxVol*(.85+Math.random()*.25); s.connect(g); g.connect(TO.c.destination); s.start(); }catch(_){} }
-document.addEventListener('pointerdown',()=>{ if(ST.lv===3&&(TO.c||ST.mode!=='menu')) tonAn(); },true);
 updatePuppets=function(dt,now){
   goalieX=moveTo(goalieX,clamp(ST.tg,G_MIN,G_MAX),VMAX,dt); rodX=moveTo(rodX,clamp(ST.td,D_MIN,D_MAX),VMAX,dt); biasG=biasD=biasGT=biasDT=0;
   syncPads(); think(now); };
@@ -47,7 +42,7 @@ const buzz=ok=>{ try{ ok?_hs():_hf(); }catch(_){} }; const _hs=HAPTIC.success.bi
 const merke=()=>ST.lv===3?sv('hirnT',BT.pack(ST.M)):sv('hirn',B.pack(ST.M));
 /* ---------- Ablauf ---------- */
 function begin(){
-  closeAll(); ST.path=null; window.__hub=0; if(ST.lv===3) tonAn(); ST.P=ST.lv===3?BT.tony(ST.M,window.__TONY):B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
+  closeAll(); ST.path=null; window.__hub=0; KLANG.an(); ST.P=ST.lv===3?BT.tony(ST.M,window.__TONY):B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
   ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; shooterX=restX; ball.posted=0; ST.mode='count'; hud(); document.body.classList.add('run'); layoutPads();
   let n=3; const el=$('stCount'), tick=()=>{ if(ST.mode!=='count') return; if(n){ el.textContent=n--; el.className='on'; setTimeout(tick,700); } else { el.className=''; ST.mode='play'; inRound=true; const now=performance.now(); resetNow(now); } }; tick();
 }
@@ -58,7 +53,7 @@ function think(now){
   const live=ST.mode==='play'&&ball.phase!=='done', w=live&&ST.t0?(now-ST.t0)/1000:0;
   P.see(now,mm(goalieX),mm(rodX),live,w);
   if(ST.mode!=='play'||ball.phase!=='idle') return;
-  if(P.swing){ const n=P.tipps; ball.x=px(P.swing(now,w)); shooterX=ball.x; window.__hub=P.hub; if(P.tipps>n) tipp(); }
+  if(P.swing){ const n=P.tipps; ball.x=px(P.swing(now,w)); shooterX=ball.x; window.__hub=P.hub; if(P.tipps>n) KLANG.tipp(); }
   if(!ST.plan){ if((ST.odd=!ST.odd)) return; const q=P.decide(w,CLOCK); if(q){ ST.plan=q; q.at=now+q.delay*1000; q.w=w; } }
   if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; shootAt(px(q.x),now); if(P.path&&ball.phase==='slide') { ST.path={...P.path(q),t0:now}; window.__hub=0; } }
   const s=Math.floor(w); if(s!==ST.sec){ ST.sec=s; $('stMsg').textContent=s<1?'Ball liegt bereit':'Er wartet … '+s+' s'; $('stMsg').className=''; }
