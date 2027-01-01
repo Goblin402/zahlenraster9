@@ -211,7 +211,7 @@ function stopRec(){
   const was=ST.mode; ST.mode='free'; $('edRec').textContent='● Aufnehmen'; $('edBar').style.display='none'; $('edCount').style.display='none';
   if(was!=='rec'||!ST.rec||ST.rec.t.length<30){ $('edStT').textContent='Frei fahren – oder aufnehmen'; ST.rec=null; return; }
   const r=ST.rec; ST.rec=null;
-  const rh={ id:'r'+Date.now().toString(36), name:'Rhythmus '+(listRh().length+1), created:Date.now(), view:VIEW, ver:ED_VER,
+  const rh={ id:'r'+Date.now().toString(36), name:'Rhythmus '+(listRh().filter(r=>!RHY.grp(r)).length+1), created:Date.now(), view:VIEW, ver:ED_VER,
              dur:r.t[r.t.length-1]/1000, t:r.t, g:r.g, d:r.d };
   saveRh(rh); ST.cur=rh;
   $('edStT').textContent=rh.name+' gespeichert ('+rh.dur.toFixed(1).replace('.',',')+' s)';
@@ -233,7 +233,7 @@ function playStep(now){
 
 /* ---------------- Speicher & Teilen ---------------- */
 const listRh=()=>RHY.list();
-function saveRh(rh){ if(!RHY.store([rh,...listRh().filter(x=>x.id!==rh.id)])) toast('Kein Platz mehr. Lösch erst ein paar Rhythmen.'); }
+function saveRh(rh){ RHY.tab(RHY.grp(rh)); if(!RHY.store([rh,...listRh().filter(x=>x.id!==rh.id)])) toast('Kein Platz mehr. Lösch erst ein paar Rhythmen.'); }
 function delRh(id){ RHY.store(listRh().filter(x=>x.id!==id)); }
 const encodeRh=RHY.enc;
 const says=w=>{ if(w==='kopiert') toast('Link kopiert'); else if(w==='datei') toast('Datei gespeichert'); };
@@ -245,27 +245,22 @@ const pick=new Set();
 function openList(){
   const sh=$('shList'), l=listRh(); [...pick].forEach(i=>{ if(!l.some(r=>r.id===i)) pick.delete(i); });
   sh.innerHTML=`<h2>Rhythmen</h2>${l.length?'':'<p>Noch keine. Tippe auf „Aufnehmen“ und fahre bis zu 15 Sekunden.</p>'}
-    ${l.map(r=>`<div class="it" data-id="${r.id}"><input type="checkbox" class="edChk" aria-label="Zum Teilen auswählen" ${pick.has(r.id)?'checked':''}><div class="tx"><b>${RHY.esc(r.name)}</b>${r.imported?' · <small>importiert</small>':''}<br><small>${fmt(r.created)} · ${r.dur.toFixed(1).replace('.',',')} s</small></div>
-      <button class="eb" data-x="sel">Ansehen</button><button class="eb" data-x="ren">✎</button><button class="eb" data-x="del">✕</button></div>`).join('')}
-    ${l.length?`<h3>Mit Freunden teilen</h3><div class="row"><button class="eb" id="edAll">Alle wählen</button><button class="eb pri" id="edLink">Link schicken</button><button class="eb" id="edFile">Als Datei</button></div>
+    <div id="edRh"></div>
+    ${l.length?`<h3>Mit Freunden teilen</h3><div class="row"><button class="eb pri" id="edLink">Link schicken</button><button class="eb" id="edFile">Als Datei</button></div>
     <p id="edShNote" style="font-size:13px;color:#8b95a1"></p>`:''}
     <h3>Rhythmen von Freunden</h3><textarea id="edImp" placeholder="Code hier einfügen (TRH1.…), auch mehrere auf einmal"></textarea>
     <div class="row" style="margin-top:8px"><button class="eb" id="edPaste">Einfügen</button><button class="eb" id="edOpen">Datei öffnen</button><button class="eb pri" id="edImpGo">Übernehmen</button></div>`;
   sh.classList.add('on');
   let url=null, nr=0; const chosen=()=>listRh().filter(r=>pick.has(r.id));
-  const prep=()=>{ if(!l.length) return; const c=chosen(), n=++nr; url=null; $('edLink').disabled=$('edFile').disabled=!c.length; $('edAll').textContent=c.length===l.length?'Keine':'Alle wählen';
+  const prep=()=>{ if(!l.length) return; const c=chosen(), n=++nr; url=null; $('edLink').disabled=$('edFile').disabled=!c.length;
     $('edShNote').textContent=c.length?(c.length===1?'„'+c[0].name+'“ ist ausgewählt.':c.length+' Rhythmen sind ausgewählt.')+' Dein Freund öffnet den Link und schießt 10 Schüsse dagegen.':'Hake oben an, welche du teilen willst.';
     if(c.length) RHY.link(c).then(u=>{ if(n!==nr) return; url=u; if(u.length>4000) $('edShNote').textContent+=' Der Link wird dabei sehr lang. Falls er in deinem Messenger nicht klappt, nimm die Datei.'; }).catch(()=>{}); };
-  if(l.length){ $('edAll').onclick=()=>{ const all=chosen().length===l.length; pick.clear(); if(!all) l.forEach(r=>pick.add(r.id)); sh.querySelectorAll('.edChk').forEach(c=>c.checked=!all); prep(); }; $('edLink').onclick=()=>{ const c=chosen(); if(c.length) RHY.shareLink(c,url).then(says); }; $('edFile').onclick=()=>{ const c=chosen(); if(c.length) RHY.shareFile(c).then(says); }; }
+  if(l.length){ $('edLink').onclick=()=>{ const c=chosen(); if(c.length) RHY.shareLink(c,url).then(says); }; $('edFile').onclick=()=>{ const c=chosen(); if(c.length) RHY.shareFile(c).then(says); }; }
   prep();
   const nimm=t=>{ const q=RHY.take(t); toast(RHY.msg(q)); if(!q.ids.length) return; if(q.ids.length===1&&q.first){ ST.cur=q.first; $('edPlay').disabled=false; $('edMore').disabled=false; sh.classList.remove('on'); startPlay(q.first); } else openList(); };
   $('edOpen').onclick=()=>RHY.pick(nimm);
-  sh.querySelectorAll('.it').forEach(it=>{ const r=listRh().find(x=>x.id===it.dataset.id);
-    it.querySelector('[data-x="sel"]').onclick=()=>{ ST.cur=r; $('edPlay').disabled=false; $('edMore').disabled=false; sh.classList.remove('on'); startPlay(r); };
-    it.querySelector('.edChk').onchange=ev=>{ ev.target.checked?pick.add(r.id):pick.delete(r.id); prep(); };
-    it.querySelector('[data-x="ren"]').onclick=()=>{ const n=prompt('Name',r.name); if(n){ r.name=n.slice(0,40); saveRh(r); openList(); } };
-    it.querySelector('[data-x="del"]').onclick=()=>{ if(confirm('„'+r.name+'“ löschen?')){ delRh(r.id); openList(); } };
-  });
+  if(l.length) RHY.ui($('edRh'),{sel:pick,change:()=>{ if(ST.cur&&!listRh().some(r=>r.id===ST.cur.id)){ ST.cur=null; $('edPlay').disabled=true; $('edMore').disabled=true; $('edStT').textContent=''; } if(!listRh().length) openList(); else prep(); },
+    edited:r=>{ if(ST.cur&&ST.cur.id===r.id) ST.cur=r; }, play:r=>{ ST.cur=r; $('edPlay').disabled=false; $('edMore').disabled=false; sh.classList.remove('on'); startPlay(r); }});
   $('edPaste').onclick=()=>{ try{ navigator.clipboard.readText().then(t=>$('edImp').value=t); }catch(_){ $('edImp').focus(); } };
   $('edImpGo').onclick=()=>nimm($('edImp').value);
 }

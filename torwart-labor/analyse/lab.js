@@ -367,7 +367,7 @@ function assemble(sess){
 }
 function fileName(sess){ const d=new Date(sess.meta?sess.meta.start:Date.now());
   const p=n=>String(n).padStart(2,'0');
-  return 'torwartlabor_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'_'+((sess.meta&&sess.meta.settings&&sess.meta.settings.difficulty)||'')+'.json'; }
+  return 'stuermerlabor_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'_'+((sess.meta&&sess.meta.settings&&sess.meta.settings.difficulty)||'')+'.json'; }
 /* iPhone verlangt, dass "Teilen" direkt im Tipp passiert. Darum: erst Datei vorbereiten, dann eigener Tipp auf "Teilen". */
 let READY=null;
 function prepFile(obj,name){
@@ -402,7 +402,7 @@ async function exportAll(){ const all=(await DB.all('sessions')).sort((a,b)=>a.u
   if(!all.length){ toast('Noch keine Sessions'); return; }
   const list=[]; for(const s of all) list.push(await assemble(s));
   const d=new Date(), p=n=>String(n).padStart(2,'0');
-  return prepFile({schema:SCHEMA+'+multi',sessions:list},'torwartlabor_alle_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json'); }
+  return prepFile({schema:SCHEMA+'+multi',sessions:list},'stuermerlabor_alle_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json'); }
 
 /* ---------------- Oberflaeche ---------------- */
 const css=`
@@ -470,14 +470,13 @@ function injectUI(){
   const g=$('game'); g.insertBefore(top,g.firstChild);
   const ov=document.createElement('div'); ov.className='labOv'; ov.id='labStart';
   ov.innerHTML=`<div class="labCard">
-    <h1>Torwart-Labor</h1>
+    <h1>Stürmer-Labor</h1>
     <p class="sub">Mit echten Leonhart-Maßen (Tor 205, Ball 35, Fuß 22 mm). Schieß einfach drauf los wie in Survival – nur ohne Leben und ohne Ende. Nach jedem Schuss 2 Sekunden Pause, dann läuft die 15-Sekunden-Uhr. Alles wird mitgeschrieben, am Ende exportierst du die Datei.</p>
     <div id="labRhHello"><b></b><p>Du schießt 10 Schüsse gegen die Rhythmen aus dem Link. Tipp auf die Leiste unter dem Tor, dorthin geht der Ball.</p><button class="labGo" id="labRhHelloGo" style="margin:0">Losschießen</button></div>
     <div class="labBox"><h3>Verteidigung</h3><div class="labSeg" id="labDefSeg">
-      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="robot">Trainiert<small>KI, übt gegen dein Ebenbild</small></button><button data-m="rhythm">Rhythmen<small>selbst / Freunde</small></button></div>
+      <button data-m="survival">Survival<small>Zufall wie in der App</small></button><button data-m="learn">Lernend<small>stellt sich auf dich ein</small></button><button data-m="robot">Trainiert<small>KI, übt gegen dein Ebenbild</small></button><button data-m="rhythm">Rhythmen<small>eigene, Profis, Freunde</small></button></div>
       <div id="labLnBox" style="display:none;margin-top:12px"><p class="labNote" id="labLnTxt" style="margin:0 0 8px"></p><button class="labBtn" id="labLnReset">Gelerntes zurücksetzen</button></div>
       <div id="labRhBox" style="display:none;margin-top:12px"><div id="labRhList" class="labList"></div>
-        <div class="labRow" id="labRhSel"><button class="labBtn" data-a="alle">Alle wählen</button><button class="labBtn" data-a="keine">Keine</button></div>
         <div style="margin:14px 0 6px;font-weight:600">Schüsse pro Runde</div><div class="labSeg" id="labPerSeg"><button data-n="5">5</button><button data-n="10">10</button><button data-n="20">20</button></div>
         <div style="margin:16px 0 6px;font-weight:600">Mit Freunden teilen</div>
         <div class="labRow"><button class="labBtn" id="labRhLink">Link schicken</button><button class="labBtn" id="labRhFile">Als Datei</button></div>
@@ -530,16 +529,13 @@ function injectUI(){
   const says=w=>{ if(w==='kopiert') toast('Link kopiert'); else if(w==='datei') toast('Datei gespeichert'); };
   $('labRhLink').addEventListener('click',()=>{ const c=chosen(); if(c.length) RHY.shareLink(c,shUrl).then(says); });
   $('labRhFile').addEventListener('click',()=>{ const c=chosen(); if(c.length) RHY.shareFile(c).then(says); });
-  $('labRhSel').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; sel.clear(); if(b.dataset.a==='alle') rhList().forEach(r=>sel.add(r.id)); lsSet('rhsel',[...sel]); renderRh(); });
   let per=lsGet('rhper',10); const perSeg=$('labPerSeg'), syncPer=()=>perSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.n===per)); perSeg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; per=+b.dataset.n; lsSet('rhper',per); syncPer(); }); syncPer();
   /* Paket uebernehmen: genau diese Rhythmen sind danach ausgewaehlt */
   const rhTake=(text,only)=>{ const q=RHY.take(text); toast(RHY.msg(q)); if(!q.ids.length) return q; if(only) sel.clear(); q.ids.forEach(i=>sel.add(i)); lsSet('rhsel',[...sel]); renderRh(); return q; };
   $('labRhOpen').addEventListener('click',()=>RHY.pick(t=>rhTake(t,true)));
-  const renderRh=()=>{ const l=rhList(); $('labRhSel').style.display=l.length>1?'flex':'none'; const box=$('labRhList');
-    if(!l.length){ box.innerHTML='<div class="labNote">Noch keine Rhythmen. Fahr welche im Rhythmus-Editor oder füge unten einen Code ein.</div>'; shPrep(); return; }
-    box.innerHTML=l.map(r=>`<div class="it"><div class="tx"><b>${RHY.esc(r.name)}</b>${r.imported?' <small>· von einem Freund</small>':''}<br><small>${(r.dur||0).toFixed(1).replace('.',',')} s</small></div>
-      <button class="labSw ${sel.has(r.id)?'on':''}" data-id="${r.id}"></button></div>`).join('');
-    box.querySelectorAll('.labSw').forEach(b=>b.onclick=()=>{ const id=b.dataset.id; if(sel.has(id)) sel.delete(id); else sel.add(id); lsSet('rhsel',[...sel]); b.classList.toggle('on'); shPrep(); }); shPrep(); };
+  const renderRh=()=>{ const box=$('labRhList');
+    if(!rhList().length){ box.innerHTML='<div class="labNote">Noch keine Rhythmen. Fahr welche im Rhythmus-Editor oder füge unten einen Code ein.</div>'; shPrep(); return; }
+    RHY.ui(box,{sel,change:()=>{ lsSet('rhsel',[...sel]); if(!rhList().length) renderRh(); else shPrep(); }}); shPrep(); };
   TP.real=!!lsGet('realspeed',true); const tseg=$('labTpSeg');
   const syncTp=()=>{ tseg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.r==='1')===TP.real)); if(LN.info) LN.info(); };
   tseg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; TP.real=b.dataset.r==='1'; lsSet('realspeed',TP.real); syncTp(); }); syncTp();

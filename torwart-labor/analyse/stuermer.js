@@ -1,10 +1,10 @@
 /* =====================================================================
-   STUERMER-LABOR: Du faehrst Torwart und Zweierreihe live, ein lernender Stuermer schiesst.
-   Ballphysik, Masse und Szene sind dieselben wie im Torwart-Labor.
+   TORWART-LABOR (Datei stuermer-labor.html; bis 1.1.2027 hiess es Stuermer-Labor): Du faehrst Torwart und Zweierreihe live, ein lernender Stuermer schiesst.
+   Ballphysik, Masse und Szene sind dieselben wie in torwart-labor.html (heisst in der App Stürmer-Labor).
    ===================================================================== */
 (function(){
 'use strict';
-const VER='stuermer-1.0', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
+const VER='stuermer-1.1', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
 const B=window.__mkStuermer(window.__STUERMER);
 const G_MIN=CX-77*UMM, G_MAX=CX+77*UMM, D_MIN=RDMIN, D_MAX=RDMAX;          // Torwart stoppt 14 mm vor dem Pfosten, gemessen am Turniertisch
 const $=id=>document.getElementById(id), mm=x=>(x-CX)/UMM, px=v=>CX+v*UMM, esc=RHY.esc;
@@ -19,12 +19,14 @@ const DB={ open(){ return this.p||(this.p=new Promise((ok,no)=>{ const q=indexed
   all(){ return this.open().then(d=>new Promise((ok,no)=>{ const q=d.transaction('runden').objectStore('runden').getAll(); q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error); })); } };
 
 /* ---------- Spiel uebernehmen ---------- */
-/* echtes Schusstempo, wie im Torwart-Labor */
+/* echtes Schusstempo, wie in torwart-labor.html */
 const TP={vp:.72*1000*UMM,acc:9600*UMM,min:.06,shot:5200,t:0};
 sidePx=function(){ return ball.phase==='slide'?Math.min(TP.vp,TP.acc*TP.t):TP.vp; }; shotPx=function(){ return TP.shot; };
 window.__slideT=d=>{ const r=TP.vp*TP.vp/(2*TP.acc); return Math.max(TP.min,d<r?Math.sqrt(2*d/TP.acc):TP.vp/TP.acc+(d-r)/TP.vp); };
 const _updateBall=updateBall;
 updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; const q=ball.targetX-ball.x;
+    /* Tony: seine echte Bahn Bild fuer Bild, dann der Schuss */
+    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; if(f>=p.length-1){ ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); shooterX=ball.x; } return; }
     if(TP.t+dt/2<TP.min-1e-9&&Math.abs(q)<=sidePx()*dt){ ball.x=ball.targetX-(q<0?-.01:.01); shooterX=ball.x; } else _updateBall(dt,now); TP.t+=dt/2; } else { TP.t=0; _updateBall(dt,now); } };
 updateReaction=function(){};
 updatePuppets=function(dt,now){
@@ -39,24 +41,25 @@ const buzz=ok=>{ try{ ok?_hs():_hf(); }catch(_){} }; const _hs=HAPTIC.success.bi
 
 /* ---------- Ablauf ---------- */
 function begin(){
-  closeAll(); ST.P=B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
+  closeAll(); ST.path=null; ST.P=ST.lv===3?B.tony(ST.M,window.__TONY):B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
   ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; shooterX=restX; ball.posted=0; ST.mode='count'; hud(); document.body.classList.add('run'); layoutPads();
   let n=3; const el=$('stCount'), tick=()=>{ if(ST.mode!=='count') return; if(n){ el.textContent=n--; el.className='on'; setTimeout(tick,700); } else { el.className=''; ST.mode='play'; inRound=true; const now=performance.now(); resetNow(now); } }; tick();
 }
 function resetNow(now){ _resetBall(now); attempt(now); }
-function attempt(now){ ST.t0=now; ST.plan=null; readyStart=now; ball.x=restX; hud(); }
+function attempt(now){ ST.t0=now; ST.plan=null; ST.path=null; if(ST.P&&ST.P.still) ST.P.still(now,0); readyStart=now; ball.x=restX; hud(); }
 function think(now){
   const P=ST.P; if(!P||(ST.mode!=='play'&&ST.mode!=='count')) return;
   const live=ST.mode==='play'&&ball.phase!=='done', w=live&&ST.t0?(now-ST.t0)/1000:0;
   P.see(now,mm(goalieX),mm(rodX),live,w);
   if(ST.mode!=='play'||ball.phase!=='idle') return;
+  if(P.swing){ ball.x=px(P.swing(now)); shooterX=ball.x; }
   if(!ST.plan){ if((ST.odd=!ST.odd)) return; const q=P.decide(w,CLOCK); if(q){ ST.plan=q; q.at=now+q.delay*1000; q.w=w; } }
-  if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; shootAt(px(q.x),now); }
+  if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; shootAt(px(q.x),now); if(P.path&&ball.phase==='slide') ST.path={p:P.path(q),t0:now}; }
   const s=Math.floor(w); if(s!==ST.sec){ ST.sec=s; $('stMsg').textContent=s<1?'Ball liegt bereit':'Er wartet … '+s+' s'; $('stMsg').className=''; }
 }
 function result(r){
   const q=ST.plan, P=ST.P; if(!q) return; const goal=r==='goal', by=goal?(ball.posted?'Innenpfosten':''):ball.posted?'Pfosten':(Math.min(Math.abs(rodX-ball.x),Math.abs(rodX+S-ball.x))<defHalf?'Zweierreihe':'Torwart');
-  ST.R.shots.push({i:q.i,w:Math.round(q.w*100)/100,x:Math.round(q.x*10)/10,want:Math.round(q.want),p:Math.round(q.p*100)/100,goal,by}); P.result(goal);
+  ST.R.shots.push({i:q.i,w:Math.round(q.w*100)/100,x:Math.round(q.x*10)/10,want:Math.round(q.want),p:Math.round(q.p*100)/100,goal,by,...(q.zone?{zone:q.zone}:{})}); P.result(goal);
   const m=$('stMsg'); m.textContent=goal?'Tor':by==='Pfosten'?'Pfosten!':'Gehalten!'; m.className=goal?'bad':'good'; ST.sec=-1; buzz(!goal); hud();
   if(ST.R.shots.length>=SHOTS){ inRound=false; setTimeout(finish,1500); }
 }
@@ -67,7 +70,7 @@ function finish(){
   const i10=a=>a.map(v=>Math.round(v*10)); DB.put({id:R.id,ver:VER,start:R.start,level:B.LEV[ST.lv].name,hz:B.HZ,einheit:'mm x10 um die Tormitte; d = linke Zweier-Puppe, rechte = d+2320',g:i10(T.g),d:i10(T.d),ok:T.ok.join(''),shots:R.shots,seen:ST.M.shots}).catch(()=>{});
   showEnd(R);
 }
-function abort(){ inRound=false; if(ST.M&&ST.P) sv('hirn',B.pack(ST.M)); ST.mode='menu'; ST.P=null; $('stCount').className=''; document.body.classList.remove('run'); ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; layoutPads(); hud(); showMenu(); }
+function abort(){ inRound=false; if(ST.M&&ST.P) sv('hirn',B.pack(ST.M)); ST.mode='menu'; ST.P=null; ST.path=null; $('stCount').className=''; document.body.classList.remove('run'); ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; layoutPads(); hud(); showMenu(); }
 
 /* ---------- Was hat er gefunden? ---------- */
 let UP=1;                                                                 // zeigt +x auf dem Bildschirm nach oben?
@@ -118,21 +121,21 @@ body.ed #wrap,body.ed #appBg,body.ed #onb{visibility:hidden}body.ed #cv3d{visibi
 function toast(t){ const e=$('edToast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',2400); }
 function ui(){
   const s=document.createElement('style'); s.textContent=css; document.head.appendChild(s); document.body.classList.add('ed');
-  const d=document.createElement('div'); d.id='ed'; d.innerHTML=`<div id="edTop"><div id="stScore">Stürmer-Labor</div><button class="eb" id="stEnd" style="display:none">Beenden</button></div><div id="stDots"></div><div id="stMsg"></div>
+  const d=document.createElement('div'); d.id='ed'; d.innerHTML=`<div id="edTop"><div id="stScore">Torwart-Labor</div><button class="eb" id="stEnd" style="display:none">Beenden</button></div><div id="stDots"></div><div id="stMsg"></div>
     <div class="pad" id="padG"><div class="pl">Torwart</div><div class="tr"></div><div class="kn"></div></div><div class="pad" id="padD"><div class="pl">Zweierreihe</div><div class="tr"></div><div class="kn"></div></div><div id="stCount"></div>`; document.body.appendChild(d);
   for(const id of ['shMenu','shEnd']){ const e=document.createElement('div'); e.className='sheet'; e.id=id; document.body.appendChild(e); } const t=document.createElement('div'); t.id='edToast'; document.body.appendChild(t);
   $('stEnd').onclick=abort; bindPad('padG','tg',G_MIN,G_MAX); bindPad('padD','td',D_MIN,D_MAX);
 }
 const closeAll=()=>document.querySelectorAll('.sheet').forEach(e=>e.classList.remove('on'));
 function hud(){ const R=ST.R, run=ST.mode==='play'||ST.mode==='count'; $('stEnd').style.display=run?'':'none';
-  if(!run){ $('stScore').textContent='Stürmer-Labor'; $('stDots').innerHTML=''; $('stMsg').textContent=''; $('stMsg').className=''; return; }
+  if(!run){ $('stScore').textContent='Torwart-Labor'; $('stDots').innerHTML=''; $('stMsg').textContent=''; $('stMsg').className=''; return; }
   const g=R.shots.filter(s=>s.goal).length, n=R.shots.length; $('stScore').innerHTML='Gehalten '+(n-g)+' <i>Schuss '+Math.min(SHOTS,n+1)+' von '+SHOTS+'</i>'; $('stDots').innerHTML=Array.from({length:SHOTS},(_,i)=>'<b class="'+(R.shots[i]?(R.shots[i].goal?'g':'s'):'')+'"></b>').join(''); }
 const wissen=()=>{ const M=ST.M; return M.shots?'Er hat schon '+M.shots+'-mal auf dich geschossen und merkt sich deine Gewohnheiten.':'Er kennt dich noch nicht. Mit jeder Runde lernt er deine Gewohnheiten.'; };
-function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); return H.length<2?'':`<h3>Deine Runden auf ${B.LEV[ST.lv].name}</h3><div class="hb">${H.map(h=>`<div>${h.s}<i style="height:${4+h.s*4.6}px"></i></div>`).join('')}</div><p class="mu">Gehaltene Schüsse von 10, die neueste Runde steht rechts.</p>`; }
+function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); return H.length<2?'':`<h3>Deine Runden ${ST.lv===3?'gegen':'auf'} ${B.LEV[ST.lv].name}</h3><div class="hb">${H.map(h=>`<div>${h.s}<i style="height:${4+h.s*4.6}px"></i></div>`).join('')}</div><p class="mu">Gehaltene Schüsse von 10, die neueste Runde steht rechts.</p>`; }
 const stufen=()=>`<div class="seg2" id="stLv">${B.LEV.map((l,i)=>`<button data-i="${i}" class="${i===ST.lv?'on':''}">${l.name}</button>`).join('')}</div>`;
 function bindLv(sh,again){ sh.querySelectorAll('#stLv button').forEach(b=>b.onclick=()=>{ ST.lv=+b.dataset.i; sv('lv',ST.lv); again(); }); }
-function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens 15 Sekunden pro Schuss.</p>
-   <h3>Wie gut ist er?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.'][ST.lv]}</p>
+function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens 15 Sekunden pro Schuss.</p>
+   <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber. Er schwingt den Ball wie im Spiel, schießt auf Tonys echten Bahnen und ahnt voraus, was gleich frei wird.'][ST.lv]}</p>
    <button class="eb pri go" id="stGo">Runde starten</button>${verlauf()}<h3>Sein Wissen über dich</h3><p>${wissen()}</p><div class="row2"><button class="eb" id="stShare">Runden teilen</button><button class="eb" id="stForget" ${ST.M.shots?'':'disabled'}>Wissen löschen</button></div>`;
   closeAll(); sh.classList.add('on'); bindLv(sh,showMenu); $('stGo').onclick=begin; $('stForget').onclick=vergiss; $('stShare').onclick=teilen; prep(); }
 function vergiss(){ if(!confirm('Soll der Stürmer alles über dich vergessen? Deine Runden bleiben erhalten.')) return; ST.M=B.fresh(); sv('hirn',null); showMenu(); toast('Er fängt bei null an'); }
@@ -140,10 +143,10 @@ function showEnd(R){ const sh=$('shEnd'), F=R.find, sv_=SHOTS-R.goals, cells=UP>
   sh.innerHTML=`<div class="big">${sv_} <small>von 10 gehalten · ${B.LEV[R.lv].name}</small></div>
    <h3>Das hat er gefunden</h3>${F.list.length?F.list.map(t=>'<div class="fd">'+t+'</div>').join(''):'<p>Keine klare Schwäche. Stark verteidigt!</p>'}${F.gut&&F.gut.length?'<h3>Das war gut</h3>'+F.gut.map(t=>'<div class="fd ok">'+t+'</div>').join(''):''}
    <h3>So oft war das Tor frei</h3><div class="st">${cells.map(v=>`<i style="background:rgba(255,200,80,${(.06+.94*v*v).toFixed(2)})"></i>`).join('')}</div><div class="sh">${R.shots.map(s=>`<b class="${s.goal?'g':''}" style="left:${pos(s.x).toFixed(1)}%"></b>`).join('')}</div><div class="lr"><span>oben</span><span>Mitte</span><span>unten</span></div><p class="mu">Je heller, desto öfter frei. Darunter seine Schüsse: grün gehalten, rot Tor.</p>${verlauf()}
-   <p class="mu">${wissen()}</p><button class="eb pri go" id="stAgain">Nächste Runde</button><div class="row2"><button class="eb" id="stBack">Stufe ändern</button><button class="eb" id="stShare2">Runden teilen</button></div>`;
+   <p class="mu">${wissen()}</p><button class="eb pri go" id="stAgain">Nächste Runde</button><div class="row2"><button class="eb" id="stBack">Gegner ändern</button><button class="eb" id="stShare2">Runden teilen</button></div>`;
   closeAll(); sh.classList.add('on'); sh.scrollTop=0; $('stAgain').onclick=begin; $('stBack').onclick=()=>{ ST.mode='menu'; hud(); showMenu(); }; $('stShare2').onclick=teilen; prep(); }
 /* Teilen muss direkt im Tipp passieren, darum wird die Datei vorher gebaut */
-let DATEI=null; function prep(){ DATEI=null; setTimeout(()=>DB.all().then(a=>{ if(a.length) DATEI=new File([JSON.stringify({schema:'tfoos-stuermer/1',runden:a.sort((p,q)=>p.start-q.start).slice(-40)})],'stuermerlabor.json',{type:'application/json'}); }).catch(()=>{}),250); }
+let DATEI=null; function prep(){ DATEI=null; setTimeout(()=>DB.all().then(a=>{ if(a.length) DATEI=new File([JSON.stringify({schema:'tfoos-stuermer/1',runden:a.sort((p,q)=>p.start-q.start).slice(-40)})],'torwartlabor_runden.json',{type:'application/json'}); }).catch(()=>{}),250); }
 function teilen(){ if(!DATEI) return toast('Noch keine Runde gespeichert'); try{ if(navigator.canShare&&navigator.canShare({files:[DATEI]})) return navigator.share({files:[DATEI]}).catch(()=>{}); }catch(_){} const a=document.createElement('a'); a.href=URL.createObjectURL(DATEI); a.download=DATEI.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },8000); }
 
 /* ---------- Ansicht und Schieber ---------- */
