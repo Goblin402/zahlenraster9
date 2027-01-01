@@ -1,7 +1,7 @@
 /* =====================================================================
    KICKER-SZENE in echten Millimetern (Torlinie z=0, Stangen alle 150 mm, Feld 680 breit)
    Reine Darstellung: Tor/Parade entscheidet weiter die Spiellogik, hier wird sie nur gezeigt.
-   Eigene, schlichte Turnierfigur; nur die Funktionsmasse (Fuss 22 mm, Ball 35 mm) sind echt.
+   Figur: Colins eigene Puppe (puppe.js); nur die Funktionsmasse (Fuss 22 mm, Ball 35 mm) sind echt.
    ===================================================================== */
 const VZ=(function(){
 'use strict';
@@ -23,15 +23,9 @@ function pitch(){
   g.beginPath(); g.moveTo(X(-340),Y(556)); g.lineTo(X(340),Y(556)); g.stroke(); g.beginPath(); g.arc(X(0),Y(556),100*q,0,7); g.stroke();
   g.fillStyle='#f1f5f1'; g.beginPath(); g.arc(X(0),Y(262),6*q,0,7); g.fill();
   const t=new T.CanvasTexture(k); t.anisotropy=8; const p=add(new T.PlaneGeometry(680,L),mat(0xffffff,{map:t,roughness:.8}),0,0,L/2+ZT,0); p.rotation.x=-Math.PI/2; }
-function man(col,dk){ const g=new T.Group(), m=mat(col,{roughness:.38}), d=mat(dk,{roughness:.45});
-  const a=(geo,mt,y,sz)=>{ const e=new T.Mesh(geo,mt); e.position.y=y; e.scale.z=sz||1; e.castShadow=true; e.receiveShadow=true; g.add(e); };
-  const lathe=p=>new T.LatheGeometry(p.map(q=>new T.Vector2(q[0],q[1])),28);
-  a(new T.BoxGeometry(22,19,14),d,-70);
-  a(lathe([[0,-62],[8,-62],[8.5,-52],[9.5,-36],[12,-20],[14.5,-8],[15.5,2],[13.5,10],[8,14],[0,15]]),m,0,.78);
-  a(lathe([[0,13],[6.5,13],[6.5,18],[9.4,20.5],[11.4,24.5],[12,29],[11.4,33],[9.4,37.5],[6,41],[2.5,42.6],[0,43]]),m,0);
-  S.add(g); g.position.y=84; return g; }
-function buffer(clamp){ const g=new T.Group(); const c=(r,w,m,x)=>{ const e=new T.Mesh(new T.CylinderGeometry(r,r,w,24),m); e.rotation.z=Math.PI/2; e.position.x=x; e.castShadow=true; g.add(e); };
-  c(13.5,28,mat(0x141414,{roughness:.8}),0); if(clamp) c(11,10,steel(),-19*clamp); g.position.y=84; S.add(g); return g; }
+function man(col,dk,vorn){ const g=PUPPE(col,dk,vorn); S.add(g); g.position.y=84; return g; }
+function buffer(clamp,w){ const g=new T.Group(); const c=(r,w,m,x)=>{ const e=new T.Mesh(new T.CylinderGeometry(r,r,w,24),m); e.rotation.z=Math.PI/2; e.position.x=x; e.castShadow=true; g.add(e); };
+  c(13.5,w||28,mat(0x141414,{roughness:.8}),0); if(clamp) c(11,10,steel(),-19*clamp); g.position.y=84; S.add(g); return g; }
 function goal(){
   const gr=mat(0x55c43f,{roughness:.45}), dk=mat(0x14171b,{roughness:.7}), GH=165, D=108, RR=58, TT=128, top=mat(0x23272d,{roughness:.6});
   [-1,1].forEach(q=>{ add(new T.BoxGeometry(6,TT,20),gr,q*106,TT/2,-10); add(new T.BoxGeometry(4,TT+75,D),dk,q*105,TT/2-38,-D/2-6);
@@ -59,10 +53,10 @@ function build(){
   pitch(); const tor=new T.Group(); S=tor; goal(); S=scene; tor.position.z=ZT; S.add(tor); const wall=mat(0xd9dcd8,{roughness:.8}), top=mat(0x23272d,{roughness:.6});
   [-1,1].forEach(q=>{ add(new T.BoxGeometry(26,130,806),wall,q*353,57,377); add(new T.BoxGeometry(46,8,806),top,q*363,124,377); add(new T.BoxGeometry(231,130,26),wall,q*224.5,57,ZT-13); });
   const st=steel(); [ZG,ZD,ZS].forEach(z=>{ add(new T.CylinderGeometry(8,8,960,22),st,0,84,z).rotation.z=Math.PI/2; });
-  const G=[0x4fb93c,0x3c9a2c], B=[0x2b3037,0x15181c];
+  const G=[0x2fa84a,0x14642c,1], B=[0x2b3037,0x0c0e11,-1];          // Gruen schaut ins Feld, Schwarz zum Tor
   men.g=[man(...G)]; men.d=[man(...G),man(...G)]; men.s=[man(...B),man(...B),man(...B)];
   men.g[0].position.z=ZG; men.g[0].rotation.x=KG; men.d.forEach(m=>{ m.position.z=ZD; m.rotation.x=-KD; }); men.s.forEach(m=>m.position.z=ZS);
-  bufs=[[buffer(-1),'g',-234.5,ZG],[buffer(1),'g',234.5,ZG],[buffer(),'d',-25,ZD],[buffer(),'d',257,ZD],[buffer(),'s',-208,ZS],[buffer(),'s',208,ZS]]; bufs.forEach(b=>b[0].position.z=b[3]);
+  bufs=[[buffer(-1),'g',-234.5,ZG],[buffer(1),'g',234.5,ZG],[buffer(0,23),'d',-27.5,ZD],[buffer(0,23),'d',259.5,ZD],[buffer(0,23),'s',-210.5,ZS],[buffer(0,23),'s',210.5,ZS]]; bufs.forEach(b=>b[0].position.z=b[3]);
   ballM=new T.Mesh(new T.SphereGeometry(BR,36,26),mat(0xf6f1e8,{roughness:.42})); ballM.castShadow=true; S.add(ballM);
   bahn=new T.Mesh(new T.CylinderGeometry(1.7,1.7,1,10,1,true),new T.MeshBasicMaterial({color:0xffd83a,transparent:true,opacity:0,depthWrite:false})); bahn.visible=false; bahn.renderOrder=4; S.add(bahn);
   glow=new T.PointLight(0x7dff66,0,95); glow.position.set(0,70,-60+ZT); S.add(glow);

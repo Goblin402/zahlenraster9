@@ -211,10 +211,12 @@ function stopRec(){
   const was=ST.mode; ST.mode='free'; $('edRec').textContent='● Aufnehmen'; $('edBar').style.display='none'; $('edCount').style.display='none';
   if(was!=='rec'||!ST.rec||ST.rec.t.length<30){ $('edStT').textContent='Frei fahren – oder aufnehmen'; ST.rec=null; return; }
   const r=ST.rec; ST.rec=null;
-  const rh={ id:'r'+Date.now().toString(36), name:'Rhythmus '+(listRh().filter(r=>!RHY.grp(r)).length+1), created:Date.now(), view:VIEW, ver:ED_VER,
+  /* Ist ein eigener Ordner offen, kommt die Aufnahme gleich dort hinein */
+  const l=listRh(), o=RHY.tab(), ziel=o&&RHY.eigen(o,l)&&RHY.groups(l).some(v=>v[0]===o)?o:'';
+  const rh={ id:'r'+Date.now().toString(36), grp:ziel, name:'Rhythmus '+(l.filter(r=>!r.imported).length+1), created:Date.now(), view:VIEW, ver:ED_VER,
              dur:r.t[r.t.length-1]/1000, t:r.t, g:r.g, d:r.d };
   saveRh(rh); ST.cur=rh;
-  $('edStT').textContent=rh.name+' gespeichert ('+rh.dur.toFixed(1).replace('.',',')+' s)';
+  $('edStT').textContent=rh.name+' in „'+RHY.gname(ziel)+'“ gespeichert ('+rh.dur.toFixed(1).replace('.',',')+' s)';
   $('edPlay').disabled=false; $('edMore').disabled=false;
   try{ HAPTIC.success(); }catch(_){}
 }

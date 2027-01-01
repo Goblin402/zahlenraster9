@@ -16,3 +16,6 @@
 - Mehr Daten: neues Spiel messen, Datei in `tony/daten/` legen, `mkbot.py` laufen lassen, neu bauen.
 - Trefferquote prüfen: `stuermer/tonysim.js`. Mit einem Netz, das Pascal nicht kannte, ca. 70 % gegen Pascals Abwehr; echter Tony 15 von 20.
 - `klang.js`: echte Geräusche für gehalten (je 5 für Zweierreihe und Torwart), Pfosten und Tipper, ersetzt `AUDIO.save` in beiden Laboren. Ausgeschnitten mit `tony/haltton.py`.
+- `puppe.js`: Colins eigene Puppe als 3D-Modell (ca. 7800 Dreiecke), benutzt von `scene3d.js`.
+- `tony/klang2.py`: zweite, hellere Fassung der Geräusche; Nachklang und Hall rechnet `klang.js` live (`RAUM`).
+- Ordner: `trhy_ordner` merkt selbst angelegte (auch leere) Ordner; neue Aufnahmen landen im offenen eigenen Ordner.
