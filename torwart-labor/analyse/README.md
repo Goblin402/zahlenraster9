@@ -19,3 +19,8 @@
 - `puppe.js`: Colins eigene Puppe als 3D-Modell (ca. 7800 Dreiecke), benutzt von `scene3d.js`.
 - `tony/klang2.py`: zweite, hellere Fassung der Geräusche; Nachklang und Hall rechnet `klang.js` live (`RAUM`).
 - Ordner: `trhy_ordner` merkt selbst angelegte (auch leere) Ordner; neue Aufnahmen landen im offenen eigenen Ordner.
+
+## Finale Spredeman – Wohlgemuth (ganze Bildschirmaufnahme)
+- `finale/`: ganze Aufnahme statt Einzelclips. `tr.py` (Streifen je Stange) → `trk.py` (Puppen) → `fuss.py` (Ball, Fuß) → `such.py`/`sch.py` (Ballbesitze, Schüsse) → `fix.py` (Zweierreihe um eine Puppe versetzt: reparieren) → `ausgabe.py` (Rhythmen) / `daten2.py` (Tony-Schüsse). `wdh.py` erkennt Wiederholungen (laufen mit 2/3 Tempo).
+- Die Kamera steht wie im Viertelfinale; Abbildung über SIFT, Restfehler 0,2 Pixel.
+- Tony-Bot: 37 Schüsse aus zwei Spielen, Netz unverändert (ein Neutraining mit den neuen Rhythmen war nicht besser). Mitte wird jetzt öfter geschossen.

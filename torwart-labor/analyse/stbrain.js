@@ -72,8 +72,8 @@ window.__mkStuermer=function(J){
      Vor vielen Schuessen laeuft ein echter Vorlauf (Tipp, Tipp, Schuss). Geschossen wird auf einer seiner echten Bahnen
      in eine seiner drei Zonen; er schaut, was bei Ankunft frei sein wird, nicht was gerade frei ist. */
   function tony(M,TD){ const P=player(M,3), L=P.L, R=Math.random, q=(a,f)=>{ const s=Float32Array.from(a).sort(); return s[Math.floor(cl(f,0,1)*(s.length-1))]; }, KT=kern(L.hand);
-    const Z=[['L','L',1],['R','R',1],['G','R',.8],['M','M',.6]].map(([k,n,f])=>{ const z=TD.Z[k], b=[]; XB.forEach((x,j)=>{ if(Math.abs(x-z.x)<z.sd*1.5+1) b.push(j); }); return {k,n,z,b,sl:slideT(z.x),f}; });
-    const zahl={L:3,R:2.1,M:.9}, anteil=n=>zahl[n]/(zahl.L+zahl.R+zahl.M), sw={q:null,i0:0,t0:0,off:0,art:'H'}; let vAt=0, heiss=-1, ruhe=0;
+    const Z=[['L','L',1],['R','R',1],['G','R',.8],['M','M',.85]].map(([k,n,f])=>{ const z=TD.Z[k], b=[]; XB.forEach((x,j)=>{ if(Math.abs(x-z.x)<z.sd*1.5+1) b.push(j); }); return {k,n,z,b,sl:slideT(z.x),f}; });
+    const zahl={L:2.4,R:2.4,M:1.2}, anteil=n=>zahl[n]/(zahl.L+zahl.R+zahl.M), sw={q:null,i0:0,t0:0,off:0,art:'H'}; let vAt=0, heiss=-1, ruhe=0;
     P.s=0; P.v=0; P.hub=0; P.tipps=0;
     const setze=(ms,o,i,art)=>{ sw.q=o; sw.i0=i; sw.t0=ms; sw.off=P.s-o.s[i]; sw.art=art; sw.f=i; }, frei=(o,i)=>!o.t.some(t=>i>=t[0]-3&&i<=t[1]+2);
     const next=ms=>{ for(let k=0;k<50;k++){ const h=TD.H[Math.floor(R()*TD.H.length)], i=Math.floor(R()*Math.max(1,h.s.length-60)); if(k>46||(frei(h,i)&&Math.abs(h.s[i]-P.s)<7&&(h.s[i+2]-h.s[i])*P.v>=0)) return setze(ms,h,i,'H'); } };

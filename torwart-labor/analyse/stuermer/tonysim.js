@@ -1,4 +1,4 @@
-global.window=global; require('/home/claude/tf/stbrain.js'); const fs=require('fs'),rd=f=>JSON.parse(fs.readFileSync(f)),J=rd(process.env.NET||'stuermer.json'),B=__mkStuermer(J),TD=rd('tony.json'); const U=220/205;
+global.window=global; if(process.env.MF) global.__mf=+process.env.MF; require('/home/claude/tf/stbrain.js'); const fs=require('fs'),rd=f=>JSON.parse(fs.readFileSync(f)),J=rd(process.env.NET||'stuermer.json'),B=__mkStuermer(J),TD=rd('tony.json'); const U=220/205;
 const sw=fs.readFileSync('sweep.js','utf8'),vary=new Function(sw.slice(sw.indexOf('const vary='),sw.indexOf('global.test='))+'; return vary;')();
 global.run=(list,M,shots)=>{ const pl=B.tony(M,TD); let ms=0,res=[],ready=0,ri=Math.floor(Math.random()*list.length),rt=0,g=null,d=null,st='idle',shot=null,tx=0,ta=0,lt=-1e9,tz=0; const c=(v,a,b)=>Math.max(a,Math.min(b,v));
   const nx=()=>{ ri=Math.floor(Math.random()*list.length); rt=0; };
@@ -8,7 +8,7 @@ global.run=(list,M,shots)=>{ const pl=B.tony(M,TD); let ms=0,res=[],ready=0,ri=M
     else if(st==='shoot'){ const e=res[res.length-1]; if(e.d===undefined&&ms>=tx+J.FD*1000) e.d=Math.min(Math.abs(d-shot.x),Math.abs(d+232-shot.x))>=28.5; if(ms>=tx+J.FG*1000){ e.ok=Math.abs(shot.x)<=91.8&&e.d&&Math.abs(g-c(shot.x,-85,85))>=28.5; pl.result(e.ok); st='done'; ready=ms+2000; shot=null; pl.still(ms,0); } }
     else if(ms>=ready){ st='idle'; ready=ms; }
     ms+=1000/60; rt+=1/60; if(rt>=r.t[r.t.length-1]/1000) nx(); } res.tps=tz/(ms/1000); return res; };
-const L={Pascal:rd('../tony/pascal_rhy.json'),Nico:rd('../nico/finale.json').slice(0,4),Colin:rd('../rhy.json'),Koeder:rd('koeder.json')};
+const L={Pascal:rd('../tony/pascal_rhy.json'),Nico:rd('../nico/finale.json').slice(0,4),Colin:rd('../rhy.json'),NicoT:rd('../fin/nico_rhy.json'),TonyTW:rd('../fin/tony_rhy.json'),Koeder:rd('koeder.json')};
 const q=r=>(r.filter(v=>v.ok).length/r.length).toFixed(2);
 global.test=(o,names=Object.keys(L),K=14,R=4)=>{ Object.assign(B.LEV[3],o); for(const n of names){ const A=Array.from({length:R},()=>[]); for(let k=0;k<K;k++){ const M=B.fresh(); for(let r=0;r<R;r++) A[r]=A[r].concat(run(L[n].map(vary),M,10)); } const s=A.flat(), w=s.map(v=>v.w).sort((a,b)=>a-b); console.log(JSON.stringify(o).padEnd(26),n.padEnd(7),'Runden',A.map(q).join(' '),'ges',q(s),'glaubt',(s.reduce((a,v)=>a+v.p,0)/s.length).toFixed(2),'wartet',w[w.length>>1].toFixed(1),w[Math.floor(w.length*.9)].toFixed(1),'nach Tipp',(s.filter(v=>v.nt<1100).length/s.length).toFixed(2)+':'+q(s.filter(v=>v.nt<1100)),'| L/R/M',['L','R','M'].map(z=>(s.filter(v=>v.z===z).length/s.length).toFixed(2)+':'+q(s.filter(v=>v.z===z))).join(' ')); } };
 if(require.main===module) for(const a of process.argv.slice(2)) test(new Function('return {'+a+'}')());
