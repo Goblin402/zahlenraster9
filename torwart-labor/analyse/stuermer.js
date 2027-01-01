@@ -4,13 +4,13 @@
    ===================================================================== */
 (function(){
 'use strict';
-const VER='stuermer-1.1', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
-const B=window.__mkStuermer(window.__STUERMER);
+const VER='stuermer-1.2', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
+const B=window.__mkStuermer(window.__STUERMER), BT=window.__mkStuermer(window.__TONYHIRN);   // Tony hat ein eigenes Netz und merkt sich eigene Gewohnheiten
 const G_MIN=CX-77*UMM, G_MAX=CX+77*UMM, D_MIN=RDMIN, D_MAX=RDMAX;          // Torwart stoppt 14 mm vor dem Pfosten, gemessen am Turniertisch
 const $=id=>document.getElementById(id), mm=x=>(x-CX)/UMM, px=v=>CX+v*UMM, esc=RHY.esc;
 const ls=(k,d)=>{ try{ const v=localStorage.getItem('tstr_'+k); return v==null?d:JSON.parse(v); }catch(_){ return d; } };
 const sv=(k,v)=>{ try{ localStorage.setItem('tstr_'+k,JSON.stringify(v)); return true; }catch(_){ return false; } };
-const ST={ mode:'menu', lv:ls('lv',1), tg:CX-30, td:CX-S*.55, M:B.unpack(ls('hirn',null)), P:null, R:null, plan:null };
+const ST={ mode:'menu', lv:ls('lv',1), tg:CX-30, td:CX-S*.55, MM:[B.unpack(ls('hirn',null)),BT.unpack(ls('hirnT',null))], get M(){ return this.MM[this.lv===3?1:0]; }, P:null, R:null, plan:null };
 goalieX=ST.tg; rodX=ST.td;
 
 /* ---------- Runden speichern (fuer Analysen) ---------- */
@@ -22,13 +22,18 @@ const DB={ open(){ return this.p||(this.p=new Promise((ok,no)=>{ const q=indexed
 /* echtes Schusstempo, wie in torwart-labor.html */
 const TP={vp:.72*1000*UMM,acc:9600*UMM,min:.06,shot:5200,t:0};
 sidePx=function(){ return ball.phase==='slide'?Math.min(TP.vp,TP.acc*TP.t):TP.vp; }; shotPx=function(){ return TP.shot; };
-window.__slideT=d=>{ const r=TP.vp*TP.vp/(2*TP.acc); return Math.max(TP.min,d<r?Math.sqrt(2*d/TP.acc):TP.vp/TP.acc+(d-r)/TP.vp); };
+window.__slideT=d=>{ if(ST.path) return (ST.path.p.length-1)/60; const r=TP.vp*TP.vp/(2*TP.acc); return Math.max(TP.min,d<r?Math.sqrt(2*d/TP.acc):TP.vp/TP.acc+(d-r)/TP.vp); };
 const _updateBall=updateBall;
 updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; const q=ball.targetX-ball.x;
     /* Tony: seine echte Bahn Bild fuer Bild, dann der Schuss */
-    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; if(f>=p.length-1){ ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); shooterX=ball.x; } return; }
+    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; for(const t of ST.path.t) if((ST.path.f||0)<t[1]&&f>=t[1]) tipp(); ST.path.f=f; if(f>=p.length-1){ ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); shooterX=ball.x; } return; }
     if(TP.t+dt/2<TP.min-1e-9&&Math.abs(q)<=sidePx()*dt){ ball.x=ball.targetX-(q<0?-.01:.01); shooterX=ball.x; } else _updateBall(dt,now); TP.t+=dt/2; } else { TP.t=0; _updateBall(dt,now); } };
 updateReaction=function(){};
+/* Tipp: Fuss setzt wieder auf dem Ball auf. Fuenf echte Tipper von Tony, aus den Clips herausgeloest */
+const TO={ c:null, v:[], i:-1, n:0 };
+function tonAn(){ try{ if(!TO.c){ const AC=window.AudioContext||window.webkitAudioContext; TO.c=new AC(); const D=window.__TIPP; TO.v=D.v.map(b=>{ const r=atob(b), n=r.length/2, a=TO.c.createBuffer(1,n,D.hz), d=a.getChannelData(0); for(let i=0;i<n;i++){ const x=r.charCodeAt(2*i)|(r.charCodeAt(2*i+1)<<8); d[i]=(x>32767?x-65536:x)/32768; } return a; }); } if(TO.c.state!=='running') TO.c.resume(); }catch(_){} }
+function tipp(){ TO.n++; try{ const a=AUDIO.state; if(!TO.c||TO.c.state!=='running'||!a.sfxOn) return; let i; do i=Math.floor(Math.random()*TO.v.length); while(i===TO.i&&TO.v.length>1); TO.i=i; const s=TO.c.createBufferSource(), g=TO.c.createGain(); s.buffer=TO.v[i]; s.playbackRate.value=.96+Math.random()*.08; g.gain.value=a.masterVol*a.sfxVol*(.85+Math.random()*.25); s.connect(g); g.connect(TO.c.destination); s.start(); }catch(_){} }
+document.addEventListener('pointerdown',()=>{ if(ST.lv===3&&(TO.c||ST.mode!=='menu')) tonAn(); },true);
 updatePuppets=function(dt,now){
   goalieX=moveTo(goalieX,clamp(ST.tg,G_MIN,G_MAX),VMAX,dt); rodX=moveTo(rodX,clamp(ST.td,D_MIN,D_MAX),VMAX,dt); biasG=biasD=biasGT=biasDT=0;
   syncPads(); think(now); };
@@ -39,9 +44,10 @@ recordShot=function(res){ const r=res||ball.result; if(ST.mode==='play'&&inRound
 /* Haptik aus Sicht des Torwarts: gehalten = gut */
 const buzz=ok=>{ try{ ok?_hs():_hf(); }catch(_){} }; const _hs=HAPTIC.success.bind(HAPTIC), _hf=HAPTIC.fail.bind(HAPTIC); try{ HAPTIC.fail=function(){}; }catch(_){}
 
+const merke=()=>ST.lv===3?sv('hirnT',BT.pack(ST.M)):sv('hirn',B.pack(ST.M));
 /* ---------- Ablauf ---------- */
 function begin(){
-  closeAll(); ST.path=null; ST.P=ST.lv===3?B.tony(ST.M,window.__TONY):B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
+  closeAll(); ST.path=null; window.__hub=0; if(ST.lv===3) tonAn(); ST.P=ST.lv===3?BT.tony(ST.M,window.__TONY):B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
   ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; shooterX=restX; ball.posted=0; ST.mode='count'; hud(); document.body.classList.add('run'); layoutPads();
   let n=3; const el=$('stCount'), tick=()=>{ if(ST.mode!=='count') return; if(n){ el.textContent=n--; el.className='on'; setTimeout(tick,700); } else { el.className=''; ST.mode='play'; inRound=true; const now=performance.now(); resetNow(now); } }; tick();
 }
@@ -52,25 +58,25 @@ function think(now){
   const live=ST.mode==='play'&&ball.phase!=='done', w=live&&ST.t0?(now-ST.t0)/1000:0;
   P.see(now,mm(goalieX),mm(rodX),live,w);
   if(ST.mode!=='play'||ball.phase!=='idle') return;
-  if(P.swing){ ball.x=px(P.swing(now)); shooterX=ball.x; }
+  if(P.swing){ const n=P.tipps; ball.x=px(P.swing(now,w)); shooterX=ball.x; window.__hub=P.hub; if(P.tipps>n) tipp(); }
   if(!ST.plan){ if((ST.odd=!ST.odd)) return; const q=P.decide(w,CLOCK); if(q){ ST.plan=q; q.at=now+q.delay*1000; q.w=w; } }
-  if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; shootAt(px(q.x),now); if(P.path&&ball.phase==='slide') ST.path={p:P.path(q),t0:now}; }
+  if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; shootAt(px(q.x),now); if(P.path&&ball.phase==='slide') { ST.path={...P.path(q),t0:now}; window.__hub=0; } }
   const s=Math.floor(w); if(s!==ST.sec){ ST.sec=s; $('stMsg').textContent=s<1?'Ball liegt bereit':'Er wartet … '+s+' s'; $('stMsg').className=''; }
 }
 function result(r){
   const q=ST.plan, P=ST.P; if(!q) return; const goal=r==='goal', by=goal?(ball.posted?'Innenpfosten':''):ball.posted?'Pfosten':(Math.min(Math.abs(rodX-ball.x),Math.abs(rodX+S-ball.x))<defHalf?'Zweierreihe':'Torwart');
-  ST.R.shots.push({i:q.i,w:Math.round(q.w*100)/100,x:Math.round(q.x*10)/10,want:Math.round(q.want),p:Math.round(q.p*100)/100,goal,by,...(q.zone?{zone:q.zone}:{})}); P.result(goal);
+  ST.R.shots.push({i:q.i,w:Math.round(q.w*100)/100,x:Math.round(q.x*10)/10,want:Math.round(q.want),p:Math.round(q.p*100)/100,goal,by,...(q.zone?{zone:q.zone,nachTipp:!!q.nachTipp}:{})}); P.result(goal);
   const m=$('stMsg'); m.textContent=goal?'Tor':by==='Pfosten'?'Pfosten!':'Gehalten!'; m.className=goal?'bad':'good'; ST.sec=-1; buzz(!goal); hud();
   if(ST.R.shots.length>=SHOTS){ inRound=false; setTimeout(finish,1500); }
 }
 function finish(){
   if(ST.mode!=='play') return; ST.mode='end'; document.body.classList.remove('run'); layoutPads(); hud(); const R=ST.R, T=ST.P.T; ST.M.rounds++;
   R.goals=R.shots.filter(s=>s.goal).length; R.lv=ST.lv; R.ver=VER; R.find=findings(T,R.shots,Math.round(B.LEV[ST.lv].rt*B.HZ));
-  const H=ls('hist',[]); H.push({t:R.start,lv:ST.lv,s:SHOTS-R.goals}); sv('hist',H.slice(-60)); sv('hirn',B.pack(ST.M));
+  const H=ls('hist',[]); H.push({t:R.start,lv:ST.lv,s:SHOTS-R.goals}); sv('hist',H.slice(-60)); merke();
   const i10=a=>a.map(v=>Math.round(v*10)); DB.put({id:R.id,ver:VER,start:R.start,level:B.LEV[ST.lv].name,hz:B.HZ,einheit:'mm x10 um die Tormitte; d = linke Zweier-Puppe, rechte = d+2320',g:i10(T.g),d:i10(T.d),ok:T.ok.join(''),shots:R.shots,seen:ST.M.shots}).catch(()=>{});
   showEnd(R);
 }
-function abort(){ inRound=false; if(ST.M&&ST.P) sv('hirn',B.pack(ST.M)); ST.mode='menu'; ST.P=null; ST.path=null; $('stCount').className=''; document.body.classList.remove('run'); ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; layoutPads(); hud(); showMenu(); }
+function abort(){ inRound=false; if(ST.M&&ST.P) merke(); ST.mode='menu'; ST.P=null; ST.path=null; window.__hub=0; $('stCount').className=''; document.body.classList.remove('run'); ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; layoutPads(); hud(); showMenu(); }
 
 /* ---------- Was hat er gefunden? ---------- */
 let UP=1;                                                                 // zeigt +x auf dem Bildschirm nach oben?
@@ -135,10 +141,10 @@ function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); re
 const stufen=()=>`<div class="seg2" id="stLv">${B.LEV.map((l,i)=>`<button data-i="${i}" class="${i===ST.lv?'on':''}">${l.name}</button>`).join('')}</div>`;
 function bindLv(sh,again){ sh.querySelectorAll('#stLv button').forEach(b=>b.onclick=()=>{ ST.lv=+b.dataset.i; sv('lv',ST.lv); again(); }); }
 function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens 15 Sekunden pro Schuss.</p>
-   <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber. Er schwingt den Ball wie im Spiel, schießt auf Tonys echten Bahnen und ahnt voraus, was gleich frei wird.'][ST.lv]}</p>
+   <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber. Er schwingt und tippt wie im Spiel, schießt auf Tonys echten Bahnen und liest, wohin du gleich fährst. Mit Ton spielen!'][ST.lv]}</p>
    <button class="eb pri go" id="stGo">Runde starten</button>${verlauf()}<h3>Sein Wissen über dich</h3><p>${wissen()}</p><div class="row2"><button class="eb" id="stShare">Runden teilen</button><button class="eb" id="stForget" ${ST.M.shots?'':'disabled'}>Wissen löschen</button></div>`;
   closeAll(); sh.classList.add('on'); bindLv(sh,showMenu); $('stGo').onclick=begin; $('stForget').onclick=vergiss; $('stShare').onclick=teilen; prep(); }
-function vergiss(){ if(!confirm('Soll der Stürmer alles über dich vergessen? Deine Runden bleiben erhalten.')) return; ST.M=B.fresh(); sv('hirn',null); showMenu(); toast('Er fängt bei null an'); }
+function vergiss(){ if(!confirm('Soll der Stürmer alles über dich vergessen? Deine Runden bleiben erhalten.')) return; const T=ST.lv===3; ST.MM[T?1:0]=(T?BT:B).fresh(); sv(T?'hirnT':'hirn',null); showMenu(); toast('Er fängt bei null an'); }
 function showEnd(R){ const sh=$('shEnd'), F=R.find, sv_=SHOTS-R.goals, cells=UP>0?F.frei.slice().reverse():F.frei, pos=x=>{ const f=(clamp(x,-85,85)+85)/170; return (UP>0?1-f:f)*100; };
   sh.innerHTML=`<div class="big">${sv_} <small>von 10 gehalten · ${B.LEV[R.lv].name}</small></div>
    <h3>Das hat er gefunden</h3>${F.list.length?F.list.map(t=>'<div class="fd">'+t+'</div>').join(''):'<p>Keine klare Schwäche. Stark verteidigt!</p>'}${F.gut&&F.gut.length?'<h3>Das war gut</h3>'+F.gut.map(t=>'<div class="fd ok">'+t+'</div>').join(''):''}

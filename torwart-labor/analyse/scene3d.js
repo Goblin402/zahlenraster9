@@ -120,7 +120,7 @@ function shooter(dt){
     V.zb=ZPIN+17*lang*eas(cl((u-.35)/.65,0,1)); V.hit=.557-.24*lang;
     const A=PIN-.36*lang*eas(cl((u-ro)/(pk-ro),0,1));
     V.ang=A+(2*Math.PI+V.hit-A)*Math.pow(cl((V.el-(V.T-ts))/ts,0,1),1.25); V.tHit=0; V.hitX=mmx(ball.targetX);
-  } else if(p==='idle'||p==='hold'){ V.zb=ZPIN; V.ang=PIN; V.sx=bx; V.tHit=9; }
+  } else if(p==='idle'||p==='hold'){ V.zb=ZPIN; V.ang=PIN+.55*(window.__hub||0); V.sx=bx; V.tHit=9; }          // __hub: Fuss kurz vom Ball (Tipp)
   else { V.tHit+=dt; const f=cl(V.tHit/.035,0,1), b=eas(cl((V.tHit-.5)/.4,0,1)); V.ang=2*Math.PI+(V.hit+.52*f)*(1-b)+PIN*b; 
     const s=V.sim;
     if(s&&!s.goal&&(V.nimm||(s.vz>250&&s.z+s.vz*s.vz/(1500+s.vz)>ZS-45))){                     // Ball kommt zurueck: Dreierreihe stellt sich davor und nimmt ihn an

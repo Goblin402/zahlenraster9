@@ -11,5 +11,7 @@
 - Rhythmen haben einen Ordner (`grp`, leer = eigene). Im TRH1-Code steht er vor dem Namen, getrennt durch U+001F.
 
 ## Tony als Gegner
-- `tony/`: Messung aus Videos (Kamera, Stangen, Ball). `daten.py` schreibt ein Spiel nach `tony/daten/<spiel>.json`, `mkbot.py` fasst alle Spiele zu `stuermer/tony.json` zusammen, `build_lab.py` baut sie ein.
-- Mehr Daten: neues Spiel messen, Datei in `tony/daten/` legen, `mkbot.py` laufen lassen, neu bauen. `stuermer/tonysim.js` prüft Trefferquoten (Pascal: Bot ca. 63 %, echter Tony 15/20).
+- `tony/`: Messung aus Videos (Kamera, Stangen, Ball). `fuss.py`/`tipp.py` finden die Tipper (Fuss kurz vom Ball), `klang.py`/`tippton.py` holen das Geräusch aus der Tonspur (Ton läuft in den Clips ca. 45 ms nach).
+- `daten.py` schreibt ein Spiel nach `tony/daten/<spiel>.json`, `mkbot.py` fasst alle Spiele zu `stuermer/tony.json` zusammen, `ttrain.py` trainiert sein Netz (`tonyhirn.json`), `build_lab.py` baut alles ein.
+- Mehr Daten: neues Spiel messen, Datei in `tony/daten/` legen, `mkbot.py` laufen lassen, neu bauen.
+- Trefferquote prüfen: `stuermer/tonysim.js`. Mit einem Netz, das Pascal nicht kannte, ca. 70 % gegen Pascals Abwehr; echter Tony 15 von 20.
