@@ -6,6 +6,9 @@ out_path = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else '/home/claude/zahl
 if TITLE_LAB := (len(sys.argv) <= 3):
     d = pathlib.Path('/home/claude/tf')
     lab = (d / 'robot.js').read_text(encoding='utf-8') + '\nwindow.__ROBOT=' + ((d / 'robot.json').read_text().strip() if (d / 'robot.json').exists() else 'null') + ';\n' + (d / 'brain.js').read_text(encoding='utf-8') + '\nwindow.__PRIOR=' + (d / 'prior.json').read_text().strip() + ';\n' + lab
+if len(sys.argv) > 3 and sys.argv[3].endswith('stuermer.js'):
+    d = pathlib.Path('/home/claude/tf')
+    lab = (d / 'stbrain.js').read_text(encoding='utf-8') + '\nwindow.__STUERMER=' + (d / 'st/stuermer.json').read_text().strip() + ';\n' + lab
 TITLE = sys.argv[4] if len(sys.argv) > 4 else 'Torwart-Labor'
 
 def rep(s, old, new, count=1):

@@ -1,0 +1,6 @@
+/* echtes Basisnetz (kennt Colins Rhythmen) gegen diese Rhythmen mit Abweichungen; stehende Abwehr; gewohnheitsmaessige Abwehr */
+global.window=global; require('/home/claude/tf/stbrain.js'); const fs=require('fs'),rd=f=>JSON.parse(fs.readFileSync(f)),J=rd('stuermer.json'),B=__mkStuermer(J),src=fs.readFileSync('jtest.js','utf8'),run=new Function('B','J',src.slice(src.indexOf('function run('),src.indexOf('const q=r=>'))+'; return run;')(B,J);
+const sw=fs.readFileSync('sweep.js','utf8'),vary=new Function(sw.slice(sw.indexOf('const vary='),sw.indexOf('global.test='))+'; return vary;')(); const Rh=rd('../rhy.json'),N=rd('../nico/finale.json').slice(0,4),q=r=>(r.filter(v=>v[2]).length/r.length).toFixed(2);
+for(const lv of [2,1,0]){ const A=[[],[],[],[],[]]; for(let k=0;k<16;k++){ const M=B.fresh(); for(let r=0;r<5;r++) A[r]=A[r].concat(run(Rh.map(vary),lv,M,10,{mix:1})); } console.log(B.LEV[lv].name,'Colins Rhythmen, Runde 1-4',A.map(q).join(' ')); }
+{ const A=[[],[],[]]; for(let k=0;k<8;k++){ const M=B.fresh(); for(let r=0;r<3;r++) A[r]=A[r].concat(run(N.map(vary),2,M,10,{mix:1})); } console.log('Nico Finale',A.map(q).join(' ')); }
+const mm=v=>(v*220/205+330)*10, still=(g,d)=>({t:[0,20000],g:[mm(g),mm(g)],d:[mm(d),mm(d)]}); for(const [g,d] of [[-50,40],[0,0],[77,-60],[-77,69]]) console.log('steht still',g,d,q(run([still(g,d)],2,B.fresh(),20)));
