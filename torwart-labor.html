@@ -8028,7 +8028,7 @@ window.KLANG=(()=>{
     s.buffer=K.b[g][i]; s.playbackRate.value=.97+Math.random()*.06; v.gain.value=Math.min(1,a.masterVol*a.sfxVol*laut*(.88+Math.random()*.24)); s.connect(v); v.connect(K.c.destination); s.start(); return true; }
   const alt=AUDIO.save;
   /* wer gehalten hat, sagt die Ballposition; klappt etwas nicht, kommt der alte Ton */
-  AUDIO.save=function(){ const g=ball.posted?'PF':ball.y>yGoalie?'ZR':'TW'; let ok=false; try{ ok=spiel(g,1.3); }catch(_){} if(!ok) alt(); };
+  AUDIO.save=function(){ const g=ball.posted?'PF':(ball.y>yGoalie||Math.abs(effDef()-ball.x)<defHalf)?'ZR':'TW'; let ok=false; try{ ok=spiel(g,1.3); }catch(_){} if(!ok) alt(); };
   document.addEventListener('pointerdown',an,true);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&K.c) an(); });
   return {an,tipp:()=>{ try{ spiel('tipp',1); }catch(_){} },_:K};
