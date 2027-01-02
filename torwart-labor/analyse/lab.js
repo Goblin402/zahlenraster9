@@ -167,7 +167,7 @@ function startSession(d,opts){
   const sp=(opts&&opts.sp!=null)?opts.sp:.5; restX=GL+goalW*sp; nudgeTarget=restX;
   TP.real=!!(opts&&opts.real); TP.t=0;
   LN.on=RH.mode==='learn'; LN.ctx={pb:null,pr:null}; LN.tap=null; LN.lastG=LN.lastR=null; LN.dec=LN.ex=0; if(LN.on) lnLoad(sp); RL.on=RH.mode==='robot'; RL.m=RL.on?RB.fresh():null;
-  RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0; RH.per={}; RH.perRound=(opts&&opts.per)||10;
+  RH.list=RH.mode==='rhythm'?opts.rhythms.slice():[]; RH.queue=[]; RH.active=null; RH.roundShots=0; RH.roundGoals=0; RH.per={}; RH.perRound=(opts&&opts.per)||10; ADAPT.start(RH.mode==='rhythm'&&opts.adapt);
   const now=clk();
   L={ id:'s'+Date.now().toString(36), t0:now, wall0:Date.now(), diff:d,
       fr:newFrames(), ev:[], n:0, lastF:-1e9, chunk:0, flF:0, flE:0, lastFlush:now,
@@ -178,7 +178,7 @@ function startSession(d,opts){
     tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||''), ua:navigator.userAgent,
     screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio||1}, settings:settingsSnapshot(), geom:geometry(),
     probes:{on:PR.on,p:PR.p,deltaFr:PR.deltaFr,ramp:PR.ramp,note:'Koeder: eine Luecke wird fuer 1-2 s um deltaFr*Torbreite geweitet'},
-    defense:RH.mode, startpos:sp, brain:LN.on?{ver:BR.ver,start:JSON.parse(JSON.stringify(LN.m))}:RL.on?{ver:RB.ver}:null, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound };
+    defense:RH.mode, startpos:sp, brain:LN.on?{ver:BR.ver,start:JSON.parse(JSON.stringify(LN.m))}:RL.on?{ver:RB.ver}:null, rhythms:RH.list.map(r=>({id:r.id,name:r.name,dur:r.dur,imported:!!r.imported,t:r.t,g:r.g,d:r.d})), perRound:RH.perRound, adapt:ADAPT.on };
   ev('session_start',{difficulty:DIFFN[d]},now);
   DB.put('sessions',{id:L.id,meta:L.meta,summary:summary(),state:'laeuft',updated:Date.now()}).catch(()=>{});
   resetBall(now);
@@ -268,9 +268,9 @@ function probeStep(now){
 function newAttempt(now){
   if(!L) return; L.n++; L.cur={n:L.n,t:now};
   if(RH.mode==='rhythm'){
-    const rh=RHY.kette(rhNext(),RH.list,SHOT_CLOCK); RH.active={rh,t0:now}; tlMax=SHOT_CLOCK;   // kurze Rhythmen laufen mit passenden Stuecken weiter, immer volle Uhr
+    const ad=ADAPT.wahl(RH.list,SHOT_CLOCK), rh=ad||RHY.kette(rhNext(),RH.list,SHOT_CLOCK); RH.active={rh,t0:now}; tlMax=SHOT_CLOCK;   // kurze Rhythmen laufen mit passenden Stuecken weiter, immer volle Uhr
     const p=rhPos(rh,0); goalieX=p[0]; rodX=p[1];
-    ev('rhythm',{n:L.n,id:rh.id,name:rh.name,dur:rh.echt||rh.dur,...(rh.teile?{teile:rh.teile}:{})},now);
+    ev('rhythm',{n:L.n,id:rh.id,name:rh.name,dur:rh.echt||rh.dur,...(rh.teile?{teile:rh.teile}:{}),...(ad?{adapt:{w:rh.wert,von:rh.von||0}}:{})},now);
   }
   ev('ready',{n:L.n,s:snap()},now);
   if(PR.active){ ev('probe_off',{n:PR.active.n,reason:'neuer Versuch'},now); PR.active=null; }
@@ -342,6 +342,7 @@ recordShot=function(res){
                rhythm:RH.active?RH.active.rh.id:null});
   lastRead=null;
   if(LN.on) lnResult(r); if(RL.on) RB.result(RL.m,r!=='goal');
+  if(RH.mode==='rhythm'&&ADAPT.on&&RH.active){ ADAPT.merk((ball.x-CX)/UMM,(clk()-RH.active.t0)/1000); [900,1150,1400].forEach(ms=>setTimeout(()=>{ if(L&&!L.ended) ADAPT.vor(RH.list,SHOT_CLOCK,7); },ms)); }   // sucht in der Pause den passenden Ablauf
   if(RH.mode==='rhythm'){ RH.roundShots++; if(r==='goal') RH.roundGoals++; rhCount(r==='goal'); if(RH.roundShots>=RH.perRound) setTimeout(roundDone,1200); }
   updLabHud();
 };
@@ -478,6 +479,8 @@ function injectUI(){
       <div id="labLnBox" style="display:none;margin-top:12px"><p class="labNote" id="labLnTxt" style="margin:0 0 8px"></p><button class="labBtn" id="labLnReset">Gelerntes zurücksetzen</button></div>
       <div id="labRhBox" style="display:none;margin-top:12px"><div id="labRhList" class="labList"></div>
         <div style="margin:14px 0 6px;font-weight:600">Schüsse pro Runde</div><div class="labSeg" id="labPerSeg"><button data-n="5">5</button><button data-n="10">10</button><button data-n="20">20</button></div>
+        <div style="margin:14px 0 6px;font-weight:600">Passt sich an</div><div class="labSeg" id="labAdSeg"><button data-a="0">Aus<small>spielt zufällig</small></button><button data-a="1">An<small>merkt sich deine Schüsse</small></button></div>
+        <p class="labNote" style="margin:8px 0 0">An: Ab dem 4. Schuss sucht er sich aus den echten Bewegungen die aus, die gegen deine letzten Schüsse am besten passen. In der nächsten Runde fängt er wieder bei null an.</p>
         <div style="margin:16px 0 6px;font-weight:600">Mit Freunden teilen</div>
         <div class="labRow"><button class="labBtn" id="labRhLink">Link schicken</button><button class="labBtn" id="labRhFile">Als Datei</button></div>
         <p class="labNote" id="labRhNote" style="margin:8px 0 0"></p>
@@ -530,6 +533,7 @@ function injectUI(){
   $('labRhLink').addEventListener('click',()=>{ const c=chosen(); if(c.length) RHY.shareLink(c,shUrl).then(says); });
   $('labRhFile').addEventListener('click',()=>{ const c=chosen(); if(c.length) RHY.shareFile(c).then(says); });
   let per=lsGet('rhper',10); const perSeg=$('labPerSeg'), syncPer=()=>perSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.n===per)); perSeg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; per=+b.dataset.n; lsSet('rhper',per); syncPer(); }); syncPer();
+  let ada=lsGet('rhadapt',0); const adSeg=$('labAdSeg'), syncAd=()=>adSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.a===+ada)); adSeg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; ada=+b.dataset.a; lsSet('rhadapt',ada); syncAd(); }); syncAd();
   /* Paket uebernehmen: genau diese Rhythmen sind danach ausgewaehlt */
   const rhTake=(text,only)=>{ const q=RHY.take(text); toast(RHY.msg(q)); if(!q.ids.length) return q; if(only) sel.clear(); q.ids.forEach(i=>sel.add(i)); lsSet('rhsel',[...sel]); renderRh(); return q; };
   $('labRhOpen').addEventListener('click',()=>RHY.pick(t=>rhTake(t,true)));
@@ -561,7 +565,7 @@ function injectUI(){
   $('labRoundEnd').addEventListener('click',()=>{ $('labRoundOv').classList.remove('on'); endSession(); });
   $('labGo').addEventListener('click',()=>{
     let opts={learn:selM==='learn',robot:selM==='robot'};
-    if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l,per}; }
+    if(selM==='rhythm'){ const l=rhList().filter(r=>sel.has(r.id)); if(!l.length){ toast('Wähle mindestens einen Rhythmus'); return; } opts={rhythms:l,per,adapt:!!+ada}; }
     opts.sp=selP; opts.real=!!lsGet('realspeed',true);
     try{ AUDIO.start(); }catch(_){} $('labStart').classList.remove('on'); startSession(selD,opts); });
   $('labPause').addEventListener('click',()=>pauseLab(true));
@@ -586,10 +590,10 @@ function roundDone(){
   if(!L||L.ended||RH.mode!=='rhythm') return;
   paused=true; ev('round_end',{shots:RH.roundShots,goals:RH.roundGoals}); flush(false);
   const ov=$('labRoundOv');
-  $('labRoundTxt').innerHTML=`<b style="font-size:44px">${RH.roundGoals} / ${RH.roundShots}</b><br>Tore gegen ${RH.list.length===1?'„'+RHY.esc(RH.list[0].name)+'“':RH.list.length+' Rhythmen'}`+(RH.list.length>1?'<div class="labPer">'+Object.values(RH.per).sort((a,b)=>a.g/a.n-b.g/b.n).map(q=>`<div><span>${RHY.esc(q.name)}</span><span>${q.g} / ${q.n}</span></div>`).join('')+'</div>':'');
+  $('labRoundTxt').innerHTML=`<b style="font-size:44px">${RH.roundGoals} / ${RH.roundShots}</b><br>Tore gegen ${RH.list.length===1?'„'+RHY.esc(RH.list[0].name)+'“':RH.list.length+' Rhythmen'}`+(RH.list.length>1?'<div class="labPer">'+Object.values(RH.per).sort((a,b)=>a.g/a.n-b.g/b.n).map(q=>`<div><span>${RHY.esc(q.name)}</span><span>${q.g} / ${q.n}</span></div>`).join('')+'</div>':'')+(ADAPT.on&&ADAPT.satz()?'<div style="margin-top:14px;font-size:15px;line-height:1.45;color:#c4ccd4"><b style="color:#e8edf2">Was ihm aufgefallen ist</b><br>'+ADAPT.satz()+'</div>':'');
   ov.classList.add('on');
 }
-function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; RH.per={}; paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
+function nextRound(){ $('labRoundOv').classList.remove('on'); RH.roundShots=0; RH.roundGoals=0; RH.per={}; ADAPT.neu(); paused=false; const now=clk(); L.lastF=now; readyStart=now; if(ball.phase==='idle') newAttempt(now); }
 function labFit(){ const w=cv3.parentElement.clientWidth||366, h=Math.round(clamp(window.innerHeight-340,250,w*1.25)); cv3.style.width='100%'; cv3.style.height=h+'px'; VZ.resize(w,h); const b=$('labView'); if(b) b.style.top=(cv3.offsetTop+h-40)+'px'; }
 window.addEventListener('resize',()=>setTimeout(()=>{ if(L&&!L.ended) labFit(); },80));
 function viewBtn(){ if($('labView')) return; const N={normal:'Normal',leicht:'Leicht vorgelehnt',vor:'Vorgelehnt',hoch:'Von oben'}, K=Object.keys(N), b=document.createElement('button'); b.id='labView';
