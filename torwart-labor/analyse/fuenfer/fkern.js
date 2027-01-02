@@ -67,12 +67,12 @@ Passer.prototype.step=function(dt,u){ this.t+=dt; this.hist.push(u); if(this.his
 
 /* ---------- Spiel ---------- */
 const REIHEN=[ {n:'TW',team:0,y:75,o:[0],m:77}, {n:'2er',team:0,y:225,o:[-116,116],m:185}, {n:'3er',team:1,y:375,o:[-S3,0,S3],m:122}, {n:'5er',team:0,y:525,o:K5,m:R5}, {n:'5er',team:1,y:675,o:K5,m:R5}, {n:'3er',team:0,y:825,o:[-S3,0,S3],m:122}, {n:'2er',team:1,y:975,o:[-116,116],m:185}, {n:'TW',team:1,y:1125,o:[0],m:77} ];
-function Spiel(o){ this.o=Object.assign({uhr:15,regeln:1,lv:1,lib:null,merk:null,fang:50,hilfe:1,hand:false},o); this.R=REIHEN.map(q=>({n:q.n,team:q.team,y:q.y,o:q.o,m:q.m,x:0,v:0,z:0,a:0,w:0,kick:-9,vm:1600})); this.R[1].x=this.R[1].z=0;
+function Spiel(o){ this.o=Object.assign({uhr:15,regeln:1,lv:1,lib:null,merk:null,fang:50,hilfe:1,hand:false,auto:false,takt:.34},o); this.R=REIHEN.map(q=>({n:q.n,team:q.team,y:q.y,o:q.o,m:q.m,x:0,v:0,z:0,a:0,w:0,kick:-9,vm:1600})); this.R[1].x=this.R[1].z=0;
   this.b={x:0,y:525+VOR,vx:0,vy:0,st:'aus'}; this.t=0; this.ev=[]; this.ziel=0; this.kipp=-.12; this.ziel3=0; this.aus=0; this.ab=new Abwehr(this.o.lib,this.o.lv,this.o.merk); this.pa=new Passer(this.o.lib,this.o.lv); this.uhr=0; this.geist=null; }
 const P=Spiel.prototype;
 P.sag=function(t,d){ this.ev.push(Object.assign({e:t,t:this.t},d||{})); };
 /* Ball fuer mich: liegt ruhig neben der mittleren Puppe, auf der Passseite s, ein wenig hinter der Stange */
-P.meiner=function(s){ const b=this.b; b.st='reihe'; this.uhr=this.o.uhr; this.seite=s; this.platz(); this.neu(2); };
+P.meiner=function(s){ const b=this.b; b.st='reihe'; this.uhr=this.o.uhr; this.seite=s; this.platz(); this.neu(2); this.wunsch=null; this.tz=null; };
 P.platz=function(){ const b=this.b; b.x=this.R[3].x+this.seite*(FX+BR+1); b.y=this.R[3].y-14; b.vx=b.vy=0; };
 P.neu=function(ruhe){ this.reg={ fig:ruhe==null?-1:ruhe, ruhe:ruhe==null?-1:ruhe, wand:0, still:0, klemm:false }; this.pass=null; this.schlag=null; };
 P.seiner=function(x,d){ const b=this.b, l=this.pa.start(x,d,this.R[4].x,this.o.uhr); b.st='bot'; if(x==null){ b.x=l.x; b.y=675-l.d; this.R[4].x=l.r; } b.vx=b.vy=0; this.uhr=this.o.uhr; this.pass=null; };
@@ -81,6 +81,7 @@ P.sperre=function(k){ if(!this.o.regeln||!this.reg) return ''; const r=this.reg;
 P.fuss=function(){ const R=this.R[3], b=this.b; let k=0,d=1e9; for(let i=0;i<5;i++){ const q=Math.abs(b.x-R.x-K5[i]); if(q<d){ d=q; k=i; } } return {k,o:b.x-R.x-K5[k]}; };
 /* wohin ginge der Ball, wenn ich ihn jetzt nach vorn brushe? Nur wenn ein Fuss wirklich hinter dem Ball steht */
 P.plan=function(){ const f=this.fuss(), b=this.b, R=this.R[3]; if(b.st!=='reihe'||Math.abs(f.o)>FX+10||TIEF*Math.tan(R.a)>b.y-R.y-10) return null; const vy=2500, vx=b.vx+cl(R.v-b.vx,-MU*vy,MU*vy), qx=b.x+vx*(675-b.y)/vy; return {k:f.k,x:b.x,y:b.y,vx,vy,xr:qx,xq:falt(qx),geht:true}; };
+P.linien=function(){ const s=this.seite, y=this.R[3].y-20; return [[s*268,y,s*238,675],[s*276,y,s*316,675]]; };
 const falt=x=>{ const m=W-BR; return x>m?2*m-x:x<-m?-2*m-x:x; };
 /* Stangen bewegen sich hoechstens 2,1 m/s */
 P.stangen=function(h){ for(const q of this.R){ const z=cl(q.z,-q.m,q.m), d=cl(z-q.x,-q.vm*h,q.vm*h); q.x+=d; q.v+=(d/h-q.v)*Math.min(1,h*(q.y===525?160:70)); } };
@@ -120,6 +121,23 @@ P.fuesse=function(h,a0){ const R=this.R[3], b=this.b, g=this.reg; let geklemmt=f
 P.ruehrt=function(k){ const g=this.reg; if(g.ruhe!==k&&!(this.schlag&&this.t-this.schlag.t<.05)){ g.ruhe=-1; g.klemm=false; } if(g.fig!==k){ if(k>0&&k<4) g.wand=0; g.fig=k; } };
 /* Hilfe "Viel": rollt der Ball quer, holt die Stange von selbst nach hinten aus, du musst nur noch nach vorn wischen */
 P.ausholen=function(h){ const b=this.b, k=this.kw; let z=0; if(this.o.hilfe===2&&b.st==='reihe'&&!this.halt){ const q=Math.abs(b.vx)>200&&b.y-this.R[3].y<6; if(q&&this.ank==null&&this.kont<0) this.ank=k; if(!q&&this.ank!=null&&this.t>(this.anz||0)) this.ank=null; if(q) this.anz=this.t+.25; if(this.ank!=null) z=cl(-.68-this.ank,-.62,0); } else this.ank=null; this.aus+=cl(z-this.aus,-9*h,(b.st==='reihe'&&z===0?4:10)*h); };
+/* ---------- Die Reihe haelt den Ball selbst in Bewegung (Tasten-Steuerung) ----------
+   Abgelesen an Nicos Brush-Paessen im Finale: Der Ball rollt 44 mm hinter der Stange zwischen zweitaeusserer (x 205) und aeusserer Puppe (x 267) hin und her, die Stange steht fast still bei 53.
+   Zum Pass rueckt die aeussere Puppe in 0,1 s hinter den Ball. Bis dahin sehen beide Paesse gleich aus. Dann zieht er durch: Stange nach innen = Feld (quer -240 bis -460 mm/s), Stange nach aussen = Bande (+330 bis +640), nach vorn 2,1 bis 3,9 m/s.
+   Passen geht nur, solange der Ball nach aussen rollt. Ein frueher Druck wird gemerkt und im ersten passenden Moment ausgefuehrt. */
+const IN=205, AUS=267, ST=53, HINT=-44, A5=2*S5, HALT=-.56, HOCH=-1.05, glatt=u=>{ u=cl(u,0,1); return u*u*(3-2*u); };
+P.will=function(w){ if(this.b.st!=='reihe'||!this.o.auto||(this.tz&&this.tz.ph==='schlag')) return false; this.wunsch=w; return true; };
+P.bereit=function(){ const z=this.tz; if(!z||z.ph!=='aus') return false; const X=this.seite*this.b.x; return X>=236&&X<=264; };
+P.tanz=function(h){ const b=this.b, M=this.R[3], s=this.seite; let z=this.tz; if(!z) z=this.tz={ph:'hol',t:0,v:0}; z.t+=h; let X=s*b.x, dy=b.y-M.y, r=s*M.x, a=HALT, X0=X;
+  const leg=p=>{ z.ph=p; z.t=0; z.D=this.o.takt*rnd(.92,1.08); z.A=X; this.sag('tipp',{s:.22}); };
+  if(z.ph==='hol'){ const d=IN-X, v=cl(Math.sqrt(2*2600*Math.abs(d)),60,620); z.v+=cl(v-z.v,-5000*h,4200*h); X+=sg(d)*Math.min(Math.abs(d),z.v*h); dy+=cl(HINT-dy,-260*h,260*h); const o=sg(d)*30; let best=ST, bd=1e9; for(const k of K5){ const q=X-o-k; if(Math.abs(q)<=R5&&Math.abs(q-r)<bd){ bd=Math.abs(q-r); best=q; } } if(X<-90||X>75||d<0) best=ST; r+=cl(best-r,-700*h,700*h); if(K5.some(k=>Math.abs(X-r-k)<28)||dy>-22) a=HOCH; if(Math.abs(d)<1&&Math.abs(dy-HINT)<4) leg('aus'); }
+  else if(z.ph==='aus'||z.ph==='rein'){ const u=z.t/z.D, ziel=z.ph==='aus'?AUS:IN; X=z.A+(ziel-z.A)*Math.min(1,u*1.1-.1*u*u); z.v=(ziel-z.A)/z.D; const st=ST+(z.ph==='aus'?4:-5)*Math.sin(Math.PI*cl(z.t/.14,0,1)); r+=cl(st-r,-500*h,500*h); dy+=cl(HINT-dy,-120*h,120*h);
+    if(z.ph==='aus'&&this.wunsch&&X>=(z.xs||(z.xs=rnd(236,248)))&&X<=264){ const bande=this.wunsch==='bande'; Object.assign(z,{ph:'schlag',t:0,w:this.wunsch,T1:rnd(.095,.11),xc:0,A:X,r0:r,d0:dy,vx:bande?rnd(400,640):-rnd(310,480),vy:rnd(2450,3050)}); if(bande) z.T1=cl((rnd(277,283)-X)/z.v,z.T1,.24); z.xc=X+z.v*z.T1; z.T2=124/z.vy; this.wunsch=null; }
+    else if(u>=1) { z.xs=0; leg(z.ph==='aus'?'rein':'aus'); } }
+  else { const c=z.xc-A5; if(z.t<z.T1){ const u=z.t/z.T1; X=z.A+z.v*z.t; r=z.r0+(c-z.r0)*glatt(u); a=u<.5?HALT+(HOCH-HALT)*glatt(u*2):HOCH+.2*glatt(u*2-1); dy=z.d0+(-46-z.d0)*u; }
+    else { const u=Math.min(1,(z.t-z.T1)/z.T2); X=z.xc+.5*z.vx*z.T2*u*u; dy=-46+62*u*u; r=cl(c+(z.w==='bande'?28:-38)*u,-R5,R5); a=Math.max(-.85,Math.atan((dy-23)/TIEF)); if(Math.abs(X)>W-BR) X=sg(X)*(W-BR);
+      if(u>=1){ b.x=s*X; b.y=M.y+dy; b.vx=s*z.vx; b.vy=z.vy; b.st='frei'; M.v=(s*r-M.x)/h; M.x=M.z=s*r; M.a=a; M.kick=this.t; this.ziel=this.zl=s*r; this.kipp=.75; this.kl0=a; this.ber=this.t; this.letzt=0; this.kont=-1; this.pass={team:0,t:this.t,x0:b.x,vx:b.vx,vy:b.vy,g0:this.R[4].x,rein:true,xq:null,fig:s>0?4:0,w:z.w}; this.tz=null; this.sag('pass',{von:0,g:''}); return; } } }
+  b.vx=s*(X-X0)/h; b.vy=0; b.x=s*X; b.y=M.y+dy; const nx=cl(s*r,-R5,R5); M.v+=((nx-M.x)/h-M.v)*Math.min(1,h*160); M.x=M.z=nx; this.ziel=this.zl=nx; const da=cl(a-M.a,-26*h,26*h); M.a+=da; M.w=0; this.kipp=this.kl0=M.a; };
 /* Ball in Reichweite meiner Fuenferreihe */
 P.fuehren=function(h){ const b=this.b, R=this.R[3], g=this.reg, m=W-BR, v=Math.hypot(b.vx,b.vy); if(v>0){ const k=Math.max(0,v-(110+.35*v)*h)/v; b.vx*=k; b.vy*=k; }
   /* leichte Hilfe: langsamer Ball laeuft nicht so leicht nach vorn oder hinten weg */
@@ -147,15 +165,16 @@ P.nehmen=function(){ const b=this.b; if(this.pass&&this.pass.rein) return; const
 /* ein Bild: dt in s, unterteilt in Schritte von 1/240 */
 P.step=function(dt){ const b=this.b, M=this.R[3]; this.ev=[]; let rest=dt; const nl=(l,z,m)=>l==null||Math.abs(l-z)>m?z:l, za=nl(this.zl,this.ziel,70), ze=this.zl=this.ziel, ka=nl(this.kl0,this.kipp,3), ke=this.kl0=this.kipp; while(rest>1e-6){ const h=Math.min(rest,b.st==='reihe'||b.st==='frei'?1/960:1/240); rest-=h; this.t+=h; const u=1-rest/dt;
     if(this.halt&&b.st==='reihe'){ M.z=0; M.vm=700; this.kw=-.12; } else { M.z=za+(ze-za)*u; M.vm=VMAX; this.kw=ka+(ke-ka)*u; if(b.st==='bot'||(b.st==='frei'&&this.pass&&this.pass.team===1)) this.kw=cl(this.kw,-.45,.45); }
+    if(this.o.auto&&b.st==='reihe'&&!this.halt){ M.z=M.x; this.auto(h); this.stangen(h); this.uhr-=h; this.tanz(h); if(b.st==='reihe'&&this.uhr<=0){ this.sag('uhr',{team:0}); b.st='aus'; } continue; }
     this.ausholen(h); this.auto(h); this.stangen(h); const a0=M.a, wm=this.t-(this.klT||-9)<.16?7:34, d=cl(cl(this.kw+this.aus,-1.4,1.4)-M.a,-wm*h,wm*h); M.a+=d; M.w+=(d/h-M.w)*Math.min(1,h*260);
     if(this.halt){ if(b.st==='reihe'){ this.platz(); this.neu(2); } continue; }
     if(b.st==='reihe'){ this.uhr-=h; this.fuehren(h); if(b.st==='reihe') this.kl=this.fuesse(h,a0); if(this.uhr<=0){ this.sag('uhr',{team:0}); b.st='aus'; } }
     else if(b.st==='bot'){ this.uhr-=h; if(this.uhr<=0){ this.sag('uhr',{team:1}); b.st='aus'; continue; } const l=this.pa.step(h,this.R[3].x), q=this.R[4]; q.v=(l.r-q.x)/h; q.x=q.z=l.r; if(l.pass){ b.x=cl(l.pass.x,-W+BR,W-BR); b.y=675-l.pass.d; b.vx=l.pass.vx; b.vy=-l.pass.vy; b.st='frei'; q.kick=this.t; this.pass={team:1,t:this.t,x0:b.x,vx:b.vx,vy:b.vy,g0:this.R[3].x,rein:true,xq:null}; this.ber=this.t; this.letzt=1; this.sag('pass',{von:1}); } else { const nx=cl(l.x,-W+BR,W-BR); b.vx=(nx-b.x)/h; b.x=nx; b.y=675-l.d; } }
-    else if(b.st==='frei'){ const n=Math.max(1,Math.ceil(Math.hypot(b.vx,b.vy)*h/4)); for(let i=0;i<n&&b.st==='frei';i++){ this.frei(h/n); if(b.st==='frei'&&Math.abs(b.y-M.y)<82) this.fuesse(h/n,a0); } if(b.st==='frei'){ this.hat=null; this.nehmen(); if(this.hat!=null) b.st='hat'; else if(this.t-this.ber>3||(this.pass&&this.t-this.pass.t>7)){ this.sag('tot'); b.st='aus'; } } }
+    else if(b.st==='frei'){ const n=Math.max(1,Math.ceil(Math.hypot(b.vx,b.vy)*h/4)); for(let i=0;i<n&&b.st==='frei';i++){ this.frei(h/n); if(b.st==='frei'&&Math.abs(b.y-M.y)<82&&!(this.o.auto&&this.t-M.kick<.3)) this.fuesse(h/n,a0); } if(b.st==='frei'){ this.hat=null; this.nehmen(); if(this.hat!=null) b.st='hat'; else if(this.t-this.ber>3||(this.pass&&this.t-this.pass.t>7)){ this.sag('tot'); b.st='aus'; } } }
     else if(b.st==='fang'){ const f=this.fa; f.t+=h; const u=Math.min(1,f.t/.11), e=1-(1-u)*(1-u); b.x=cl(f.x+f.vx*.045*e,-W+BR,W-BR); b.y=f.y+(f.q.y+f.s*40-f.y)*e; f.q.z=naechst(f.q,b.x); if(f.q===this.R[5]) this.ziel3=f.q.z; b.vx=b.vy=0; }
     if(b.st==='hat') break; }
   return this.ev; };
 /* ich habe einen losen Ball mit der Fuenf erwischt */
-P.meinFang=function(){ const b=this.b; b.st='reihe'; b.vx*=.5; b.vy*=.35; this.uhr=this.o.uhr; this.neu(null); };
+P.meinFang=function(){ const b=this.b; b.st='reihe'; b.vx*=.5; b.vy*=.35; this.uhr=this.o.uhr; this.neu(null); this.wunsch=null; this.tz=null; };
 root.FKERN={Spiel,Merk,lies,STUFE,K5,REI,W,BR,VOR,S5,S3,R5,falt,at,setRnd:f=>{ RND=f; },Abwehr,Passer};
 })(typeof window!=='undefined'?window:globalThis);

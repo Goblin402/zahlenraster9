@@ -47,7 +47,9 @@ function bild(g,o){ const t=g.t, dt=cl(t-tl,0,.05); tl=t; const b=g.b, W=(a,z,s)
     stange(i,r.x,a); }
   const bx=MY(b.y), bz=b.x, mx=bx-ball.position.x, mz=bz-ball.position.z, L=Math.hypot(mx,mz); ball.visible=b.st!=='aus'||o.zeig; if(L>.01&&L<300){ ax.set(mz/L,0,-mx/L); roll.setFromAxisAngle(ax,L/17.5); ball.quaternion.premultiply(roll); } ball.position.set(bx,17.5,bz); geist.position.copy(ball.position); geist.visible=ball.visible;
   /* Hilfslinie */
-  const p=o.linie&&b.st==='reihe'?g.plan():null; linie.forEach(l=>l.visible=false); if(p){ const c=p.geht?0xffd83a:0x8a949e, m=322.5; if(Math.abs(p.xr)<=m) strich(linie[0],p.x,b.y,p.xr,675,c); else { const s=Math.sign(p.xr), u=(s*m-p.x)/(p.xr-p.x||1), yw=b.y+(675-b.y)*u; strich(linie[0],p.x,b.y,s*m,yw,c); strich(linie[1],s*m,yw,p.xq,675,c); } }
+  if(g.o.auto){ const an=o.linie&&b.st==='reihe', L=an?g.linien():null, w=g.tz&&g.tz.ph==='schlag'?g.tz.w:g.wunsch; linie.forEach((l,k)=>{ l.visible=false; if(an){ strich(l,L[k][0],L[k][1],L[k][2],L[k][3],0xffd83a); l.material.opacity=w===(k?'bande':'feld')?.95:w?.12:.4; } }); }
+  else { linie.forEach(l=>l.material.opacity=.7);
+  const p=o.linie&&b.st==='reihe'?g.plan():null; linie.forEach(l=>l.visible=false); if(p){ const c=p.geht?0xffd83a:0x8a949e, m=322.5; if(Math.abs(p.xr)<=m) strich(linie[0],p.x,b.y,p.xr,675,c); else { const s=Math.sign(p.xr), u=(s*m-p.x)/(p.xr-p.x||1), yw=b.y+(675-b.y)*u; strich(linie[0],p.x,b.y,s*m,yw,c); strich(linie[1],s*m,yw,p.xq,675,c); } } }
   if((b.st==='frei'||b.st==='fang')&&g.pass){ const q=spur[spurN++%spur.length]; q.position.set(bx,2+spurN%7*.05,bz); q.material.opacity=.75; q.material.color.setHex(g.pass.team?0xff8585:0x9dff8a); } spur.forEach(q=>{ if(q.material.opacity>0) q.material.opacity=Math.max(0,q.material.opacity-dt*.55); q.visible=q.material.opacity>.02; });
   ren.render(S,cam); }
 return {bau,bild,groesse,V,get cam(){ return cam; },get ren(){ return ren; },weg:()=>spur.forEach(q=>q.material.opacity=0),SICHT};

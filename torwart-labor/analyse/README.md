@@ -39,3 +39,4 @@
 - Test: `node sim3.js 150` (künstlicher Daumen), `node tk.js` (Klemmen, Härtetabelle, Chaos), `tf7.py` (ganze Runden), `tf11.py` (echte Touch-Eingaben mit Bildern). Export `tfoos-fuenfer/1`.
 - **Ballbesitz-Uhr:** steht nur in `uhr.txt` (15). Für die neue Regel 12 eintragen und `baue.sh` laufen lassen, gilt dann für alle drei Labore.
 - Gummifuge: `FUGE` in `puppe.js`, 4,3 mm, nur Optik.
+- Seit 3.0 (2.1.2027, Joystick war Colin zu schwer): Standard sind zwei Tasten „Bande“ und „Feld“. `tanz` in `fkern.js` hält den Ball selbst in Bewegung und führt den Pass im ersten passenden Moment aus. Bahn, Stangenweg und Tempo sind an Nicos Brush-Pässen im Finale abgelesen (Vorbereitung ohne sein schnelles Drumherum). Joystick bleibt als Einstellung. Test: `node sim4.js 300`, `tf12.py`, `tf13.py`.

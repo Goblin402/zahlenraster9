@@ -3,9 +3,9 @@
    ===================================================================== */
 (function(){
 'use strict';
-const VER='fuenfer-2.0', UHR=window.UHR||15, F=window.FKERN, LIB=F.lies(window.__FUENF), $=id=>document.getElementById(id), cl=(v,a,b)=>v<a?a:v>b?b:v;
+const VER='fuenfer-3.0', UHR=window.UHR||15, F=window.FKERN, LIB=F.lies(window.__FUENF), $=id=>document.getElementById(id), cl=(v,a,b)=>v<a?a:v>b?b:v;
 const ls=(k,d)=>{ try{ const v=localStorage.getItem('tfl_'+k); return v==null?d:JSON.parse(v); }catch(_){ return d; } }, sv=(k,v)=>{ try{ localStorage.setItem('tfl_'+k,JSON.stringify(v)); }catch(_){} };
-const E=Object.assign({art:'pass',lv:0,seite:-1,linie:1,regeln:1,tempo:.8,blick:0,ton:1,kippe:1.1,inv:0,hilfe:1,fang:50},ls('einst',{})), sichern=()=>sv('einst',E); if(!E.seite) E.seite=-1;
+const E=Object.assign({art:'pass',lv:0,seite:-1,linie:1,regeln:1,tempo:.8,blick:0,ton:1,kippe:1.1,inv:0,hilfe:1,fang:50,steuer:0,takt:.34},ls('einst',{})), sichern=()=>sv('einst',E); if(!E.seite) E.seite=-1;
 const ARTEN={pass:['Passen','Bring den Ball an seiner Fünferreihe vorbei auf deine Dreierreihe.'],block:['Blocken','Er hat den Ball auf der Fünf. Lass ihn nicht durch.'],duell:['Duell','Beides im Wechsel, wer den Ball auf die Drei bringt, bekommt einen Punkt. Es geht bis 5.']};
 const LVT=['Bewegt sich langsamer und steht oft still. Gut, um die Pässe zu lernen.','Echte Bewegungen von Tony Spredeman aus dem Finale gegen Nico. Passt oben, mit seinem eigenen Passsystem.','Echte Bewegungen von Nico Wohlgemuth aus dem Finale gegen Tony. Passt unten.'];
 const GRUND={klemm:'Nach dem Klemmen erst zu einer anderen Puppe',gleiche:'Ball lag still. Erst zu einer anderen Puppe',bande:'Dreimal Bande. Erst quer spielen'};
@@ -26,7 +26,7 @@ const HP=(()=>{ let lb=null; const vib=typeof navigator.vibrate==='function'; tr
 const ton=(g,l)=>{ if(E.ton) KLANG.ton(g,l); };
 
 /* ---------- Ablauf ---------- */
-function begin(){ Z.still=false; KLANG.an(); closeAll(); MK=merk(); const g=Z.g=new F.Spiel({lib:LIB,lv:E.lv,uhr:UHR,regeln:E.regeln,merk:MK,hilfe:E.hilfe,fang:E.fang,hand:E.art!=='block'&&E.fang>0}); g.b.st='aus'; Z.R={id:'fl'+Date.now().toString(36),start:Date.now(),ver:VER,art:E.art,lv:E.lv,uhr:UHR,regeln:E.regeln,hilfe:E.hilfe,fang:E.fang,seite:E.seite,baelle:[],punkte:[0,0],deck:new Array(34).fill(0),dn:0,meind:new Array(34).fill(0),mn:0,folge:[]};
+function begin(){ Z.still=false; KLANG.an(); closeAll(); MK=merk(); const g=Z.g=new F.Spiel({lib:LIB,lv:E.lv,uhr:UHR,regeln:E.regeln,merk:MK,hilfe:E.hilfe,fang:E.fang,hand:E.steuer===1&&E.art!=='block'&&E.fang>0,auto:E.steuer===0,takt:E.takt}); g.b.st='aus'; Z.R={id:'fl'+Date.now().toString(36),start:Date.now(),ver:VER,art:E.art,lv:E.lv,uhr:UHR,regeln:E.regeln,hilfe:E.hilfe,fang:E.fang,seite:E.seite,steuer:E.steuer,takt:E.takt,baelle:[],punkte:[0,0],deck:new Array(34).fill(0),dn:0,meind:new Array(34).fill(0),mn:0,folge:[]};
   Z.seq=0; document.body.classList.add('run'); layout(); neuerBall(E.art==='block'?1:0); }
 /* team 0 = ich habe den Ball */
 function neuerBall(team,text){ const g=Z.g; Z.team=team; Z.nach=null; FSZENE.weg(); g.pass=null; Z.blk=null; Z.hin='';
@@ -44,7 +44,7 @@ function ereignis(e){ const g=Z.g, D=Z.R.art==='duell';
     case 'tipp': ton('tipp',.35+.6*(e.s||.5)); if((e.s||0)>.5) HP(5); break; case 'bande': ton('tipp',.75); break; case 'quer': break;
     case 'klemm': ton('tipp',.5); HP(8); break; case 'weg': break;
     case 'verpasst': { const p=paßDaten(g); if(p) p.verpasst=Math.round(e.o); pass(p,true); Z.naechst=1; fertig(false,'Nicht gefangen','Deine Puppe stand '+Math.round(e.o)+' mm daneben'); break; }
-    case 'pass': ton('tipp',1.5); HP(14); sag('',''); Z.hin=e.g?'Im Turnier verboten: '+GRUND[e.g]:''; break;
+    case 'pass': ton('tipp',1.5); HP(14); sag('',''); if(g.pass.team===0) J.neu(); Z.hin=e.g?'Im Turnier verboten: '+GRUND[e.g]:''; break;
     case 'block': { ton('ZR',1.25); const p=paßDaten(g); Z.blk=p; pass(p,false); break; }
     case 'durch': { ton('tipp',1.1); const p=paßDaten(g); pass(p,true); const wie=p?p.ziel+' · '+Math.max(0,p.platz)+' mm Platz':''; if(e.team===0) fertig(true,'Durch!',wie,0); else fertig(false,'Er ist durch',wie,1); break; }
     case 'foul': fertig(false,'Regelfehler',GRUND[e.g]); if(D) Z.nach=()=>neuerBall(1); break;
@@ -68,9 +68,13 @@ function schritt(dt){ const g=Z.g; if(!g){ return; } if(Z.mode==='menu'&&!g.demo
   if(Z.mode==='bereit'){ Z.warte-=dt; g.step(dt); if(Z.warte<=0) los(); }
   else if(Z.mode==='spiel'){ for(const e of g.step(dt)){ ereignis(e); if(Z.mode!=='spiel') break; } merke(dt); }
   else if(Z.mode==='pause'){ if(g.b.st==='fang'||g.b.st==='frei') g.step(dt); else { g.auto(dt); g.R[3].z=g.ziel; g.stangen(dt); g.R[3].a+=(g.kipp-g.R[3].a)*Math.min(1,dt*14); g.t+=dt; } Z.warte-=dt; if(Z.warte<=0&&Z.nach){ const f=Z.nach; Z.nach=null; f(); } }
-  uhrBild(); FSZENE.bild(g,{linie:E.linie,zeig:Z.mode!=='menu'}); J.ruhe(dt); }
+  uhrBild(); FSZENE.bild(g,{linie:E.linie,zeig:Z.mode!=='menu'}); J.ruhe(dt); tasten(); }
 function merke(dt){ const g=Z.g, b=g.b; sp+=dt; if(sp<1/30) return; sp=0; Z.B.spur.push([Math.round(b.x),Math.round(b.y),Math.round(g.R[3].x*10),Math.round(g.R[4].x*10),Math.round(g.R[3].a*57.3),Math.round(g.R[5].x)]);
   const R=Z.R, k=(a,r)=>{ for(let i=0;i<34;i++){ const x=-330+i*20; if(!offen(x,r)) a[i]++; } }; if(b.st==='reihe'){ k(R.deck,g.R[4].x); R.dn++; } else if(b.st==='bot'){ k(R.meind,g.R[3].x); R.mn++; } }
+
+/* zwei Pass-Tasten: gedrueckt wird jederzeit, ausgefuehrt im ersten passenden Moment */
+let tK=''; function tasten(){ const g=Z.g, da=E.steuer===0&&E.art!=='block'&&Z.mode!=='menu'&&(g.b.st==='reihe'||(Z.R&&Z.R.art==='pass')||(Z.mode==='pause'&&Z.team===0)), w=g.b.st==='reihe'?(g.tz&&g.tz.ph==='schlag'?g.tz.w:g.wunsch):null, j=g.b.st==='reihe'&&Z.mode==='spiel'&&g.bereit(), k=[da,w,j,E.seite].join(); if(k===tK) return; tK=k; $('tasten').style.display=da?'flex':'none'; $('tasten').classList.toggle('um',E.seite>0); for(const n of ['bande','feld']){ $('t_'+n).classList.toggle('an',w===n); $('t_'+n).classList.toggle('jetzt',!!j&&!w); } }
+function druck(w,e){ e.preventDefault(); e.stopPropagation(); if(Z.mode==='pause'){ if(Z.warte>.2&&Z.warte<1.1) Z.warte=.2; return; } if((Z.mode==='spiel'||Z.mode==='bereit')&&Z.g.will(w)){ HP(9); tasten(); } }
 
 /* ---------- Auswertung ---------- */
 function ende(){ const R=Z.R; Z.mode='menu'; document.body.classList.remove('run'); R.ok=R.baelle.filter(b=>b.ok).length; const H=ls('hist',[]); H.push({art:R.art,lv:R.lv,s:R.art==='duell'?R.punkte[0]:R.ok,g:R.punkte[1],t:R.start}); sv('hist',H.slice(-200));
@@ -98,21 +102,25 @@ const wahl=(id,f)=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{ f
 let mehr=false; function menu(){ Z.mode='menu'; document.body.classList.remove('run'); const sh=$('shMenu'), st=sh.scrollTop, n=merk().n; sh.innerHTML=`<h2>Fünfer-Labor</h2>${seg('sArt',[['Passen','pass'],['Blocken','block'],['Duell','duell']],E.art)}<p>${ARTEN[E.art][1]}</p>
    <h3>Gegner</h3>${seg('sLv',F.STUFE.map((s,i)=>[s.name,i]),E.lv)}<p class="mu">${LVT[E.lv]}</p>
    ${E.art!=='block'?`<h3>Du passt</h3>${seg('sSeite',[['Oben, wie Tony',-1],['Unten, wie Nico',1]],E.seite)}
-   <h3>So brushst du</h3><p><b>Linker Daumen</b> irgendwo links ansetzen, er führt die ganze Fünferreihe. Hoch und runter schiebt sie, nach ${E.inv?'links':'rechts'} geht der Fuß nach vorn, nach ${E.inv?'rechts':'links'} nach hinten.</p><p>Schieb den Ball nach außen, hol aus, solange er rollt, und brush ihn nach vorn. Ziehst du dabei zur Bande, geht er an die Bande, sonst ins Feld.</p><p><b>Rechter Daumen</b> schiebt die Dreierreihe. Stell sie dorthin, wo der Pass ankommt.</p>`:`<h3>So blockst du</h3><p>Schieb deine Fünferreihe mit dem Daumen hoch und runter, egal wo auf dem Bildschirm. Der Pass braucht nur rund vier Hundertstel bis zu dir, also musst du vorher in Bewegung sein.</p>`}
+   ${E.steuer===0?`<h3>So passt du</h3><p>Deine Reihe hält den Ball von selbst in Bewegung. Drück <b>Bande</b> oder <b>Feld</b>, wenn du die Lücke siehst. Du kannst auch früher drücken: Der Pass kommt, sobald die Puppe hinter dem Ball steht.</p>${E.art==='duell'?'<p>Hat er den Ball, schiebst du deine Fünferreihe mit dem Daumen hoch und runter, egal wo auf dem Bildschirm.</p>':''}`:`   <h3>So brushst du</h3><p><b>Linker Daumen</b> irgendwo links ansetzen, er führt die ganze Fünferreihe. Hoch und runter schiebt sie, nach ${E.inv?'links':'rechts'} geht der Fuß nach vorn, nach ${E.inv?'rechts':'links'} nach hinten.</p><p>Schieb den Ball nach außen, hol aus, solange er rollt, und brush ihn nach vorn. Ziehst du dabei zur Bande, geht er an die Bande, sonst ins Feld.</p><p><b>Rechter Daumen</b> schiebt die Dreierreihe. Stell sie dorthin, wo der Pass ankommt.</p>`}`:`<h3>So blockst du</h3><p>Schieb deine Fünferreihe mit dem Daumen hoch und runter, egal wo auf dem Bildschirm. Der Pass braucht nur rund vier Hundertstel bis zu dir, also musst du vorher in Bewegung sein.</p>`}
    <button class="eb pri go" id="bGo">Los geht’s</button>${verlauf()}
    <button class="mehr" id="bMehr">${mehr?'Einstellungen ausblenden':'Einstellungen'}</button><div id="mehr" style="display:${mehr?'block':'none'}">
-   <h3>Joystick: Schieben <span class="w" id="wT"></span></h3><input type="range" id="rT" min="0.4" max="1.8" step="0.05" value="${E.tempo}">
+   <h3>So steuerst du</h3>${seg('sSteuer',[['Zwei Tasten',0],['Joystick',1]],E.steuer)}<p class="mu">${E.steuer?'Du führst die ganze Fünferreihe selbst und stellst die Dreierreihe zum Fangen hin. Schwer.':'Der Ball läuft von selbst, du entscheidest nur wann und wohin.'}</p>
+   ${E.steuer===0?`<h3>Ball läuft</h3>${seg('sTakt',[['Ruhig',.46],['Normal',.34],['Schnell',.27]],E.takt)}
+   <h3>Gelbe Linien</h3>${seg('sLinie',[['An',1],['Aus',0]],E.linie)}<p class="mu">Sie zeigen, wo die beiden Pässe langgehen.</p>
+   <h3>Reihe schieben beim Blocken <span class="w" id="wT"></span></h3><input type="range" id="rT" min="0.4" max="1.8" step="0.05" value="${E.tempo}">`:`   <h3>Joystick: Schieben <span class="w" id="wT"></span></h3><input type="range" id="rT" min="0.4" max="1.8" step="0.05" value="${E.tempo}">
    <h3>Joystick: Kippen <span class="w" id="wK"></span></h3><input type="range" id="rK" min="0.4" max="2.4" step="0.05" value="${E.kippe}">
    <h3>Fuß nach vorn</h3>${seg('sInv',[['Daumen nach rechts',0],['Daumen nach links',1]],E.inv)}
    <h3>Ballhilfe</h3>${seg('sHilfe',[['Aus',0],['Leicht',1],['Viel',2]],E.hilfe)}<p class="mu">${['Ganz echt. Der Ball rollt weg, wenn du ihn nicht führst.','Ein langsamer Ball läuft nicht so leicht nach vorn oder hinten weg.','Dazu holt die Stange von selbst aus, sobald der Ball nach außen rollt. Du musst ihn nur noch brushen.'][E.hilfe]}</p>
    <h3>Dreierreihe fängt</h3>${seg('sFang',[['Großzügig',50],['Genau',32],['Von selbst',0]],E.fang)}
    <h3>Gelbe Linie</h3>${seg('sLinie',[['An',1],['Aus',0]],E.linie)}<p class="mu">Sie erscheint, sobald ein Fuß hinter dem Ball steht, und zeigt, wohin der Brush jetzt ginge.</p>
    <h3>Passregeln</h3>${seg('sReg',[['Mit Hinweis',1],['Streng',2],['Aus',0]],E.regeln)}<p class="mu">${['Jeder Pass zählt.','Jeder Pass zählt, aber du siehst, wenn er im Turnier verboten wäre.','Wie im Turnier: Ein verbotener Pass gibt dem Gegner den Ball.'][E.regeln]}</p>
+`}
    <h3>Blick</h3>${seg('sBlick',[['Schräg',0],['Von oben',1],['Flach',2]],E.blick)}
    <h3>Ton</h3>${seg('sTon',[['An',1],['Aus',0]],E.ton)}
    <h3>Sein Wissen über dich</h3><p class="mu">${E.lv?(n?F.STUFE[E.lv].name+' hat '+n+' Pässe von dir gesehen und stellt sich darauf ein.':F.STUFE[E.lv].name+' kennt deine Pässe noch nicht.'):'Der lockere Gegner merkt sich nichts.'}</p><div class="row2"><button class="eb" id="bShare">Runden teilen</button><button class="eb" id="bVerg" ${E.lv&&n?'':'disabled'}>Wissen löschen</button></div></div>`;
-  closeAll(); sh.classList.add('on'); sh.scrollTop=st; wahl('sArt',v=>E.art=v); wahl('sLv',v=>E.lv=+v); if(E.art!=='block') wahl('sSeite',v=>E.seite=+v); wahl('sInv',v=>E.inv=+v); wahl('sHilfe',v=>E.hilfe=+v); wahl('sFang',v=>E.fang=+v); wahl('sLinie',v=>E.linie=+v); wahl('sReg',v=>E.regeln=+v); wahl('sBlick',v=>{ E.blick=+v; layout(); }); wahl('sTon',v=>E.ton=+v);
-  const zt=()=>{ $('wT').textContent=Math.round(E.tempo/.8*100)+' %'; $('wK').textContent=Math.round(E.kippe/1.1*100)+' %'; }; zt(); $('rT').oninput=e=>{ E.tempo=+e.target.value; zt(); sichern(); }; $('rK').oninput=e=>{ E.kippe=+e.target.value; zt(); sichern(); };
+  closeAll(); sh.classList.add('on'); sh.scrollTop=st; wahl('sArt',v=>E.art=v); wahl('sLv',v=>E.lv=+v); if(E.art!=='block') wahl('sSeite',v=>E.seite=+v); wahl('sSteuer',v=>E.steuer=+v); wahl('sLinie',v=>E.linie=+v); if(E.steuer){ wahl('sInv',v=>E.inv=+v); wahl('sHilfe',v=>E.hilfe=+v); wahl('sFang',v=>E.fang=+v); wahl('sReg',v=>E.regeln=+v); } else wahl('sTakt',v=>E.takt=+v); wahl('sBlick',v=>{ E.blick=+v; layout(); }); wahl('sTon',v=>E.ton=+v);
+  const zt=()=>{ $('wT').textContent=Math.round(E.tempo/.8*100)+' %'; if($('wK')) $('wK').textContent=Math.round(E.kippe/1.1*100)+' %'; }; zt(); $('rT').oninput=e=>{ E.tempo=+e.target.value; zt(); sichern(); }; if($('rK')) $('rK').oninput=e=>{ E.kippe=+e.target.value; zt(); sichern(); };
   $('bGo').onclick=begin; $('bMehr').onclick=()=>{ mehr=!mehr; menu(); }; $('bShare').onclick=teilen; $('bVerg').onclick=()=>{ if(confirm('Soll er deine Pässe vergessen?')){ sv('merk'+E.lv,null); menu(); } }; prep(); if(!Z.still) standbild(); }
 /* ruhiger Tisch hinter dem Menue */
 function standbild(){ Z.still=true; const g=Z.g=new F.Spiel({lib:LIB,lv:1,uhr:UHR}); g.halt={}; g.meiner(E.seite); for(let i=0;i<20;i++) g.step(1/60); for(let i=0;i<8;i++){ g.t+=.05; FSZENE.bild(g,{zeig:true}); } }
@@ -122,19 +130,19 @@ function standbild(){ Z.still=true; const g=Z.g=new F.Spiel({lib:LIB,lv:1,uhr:UH
 const NEUTRAL=-.12, KMAX=1.35, J={ a:null, b:null,
   neu(){ for(const f of [this.a,this.b]) if(f){ f.x0=f.x; f.y0=f.y; this.basis(f); } },
   basis(f){ const g=Z.g; f.z=f===this.a?g.ziel:g.ziel3; f.k=g.kipp; },
-  ab(e){ if(!Z.g||Z.mode==='menu') return; const links=E.art==='block'||E.fang===0||e.clientX<innerWidth*.55, n=links?'a':'b'; if(this[n]) return; const f=this[n]={id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY}; this.basis(f); },
+  ab(e){ if(!Z.g||Z.mode==='menu') return; const links=E.steuer===0||E.art==='block'||E.fang===0||e.clientX<innerWidth*.55, n=links?'a':'b'; if(this[n]) return; const f=this[n]={id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY}; this.basis(f); },
   zieh(e){ const g=Z.g, f=this.a&&this.a.id===e.pointerId?this.a:this.b&&this.b.id===e.pointerId?this.b:null; if(!f||!g) return; const L=e.getCoalescedEvents?e.getCoalescedEvents():[], q=L.length?L[L.length-1]:e; f.x=q.clientX; f.y=q.clientY;
     const grenz=(v,m)=>Math.abs(v)>m?Math.sign(v)*m:v; if(f===this.b){ const m=122, v=f.z+(f.y-f.y0)*E.tempo*1.35, c=grenz(v,m); if(c!==v){ f.z=c; f.y0=f.y; } g.ziel3=c; return; }
-    const v=f.z+(f.y-f.y0)*E.tempo, c=grenz(v,F.R5); if(c!==v){ f.z=c; f.y0=f.y; } g.ziel=c; const s=E.inv?-1:1, w=f.k+s*(f.x-f.x0)*E.kippe*Math.PI/180, d=grenz(w,KMAX); if(d!==w){ f.k=d; f.x0=f.x; } g.kipp=d; },
+    const v=f.z+(f.y-f.y0)*E.tempo, c=grenz(v,F.R5); if(c!==v){ f.z=c; f.y0=f.y; } g.ziel=c; if(E.steuer===0) return; const s=E.inv?-1:1, w=f.k+s*(f.x-f.x0)*E.kippe*Math.PI/180, d=grenz(w,KMAX); if(d!==w){ f.k=d; f.x0=f.x; } g.kipp=d; },
   auf(e){ if(this.a&&this.a.id===e.pointerId) this.a=null; if(this.b&&this.b.id===e.pointerId) this.b=null; },
   /* losgelassen: Stange stellt sich gerade, ausser sie klemmt den Ball */
-  ruhe(dt){ const g=Z.g; if(this.a||!g||g.kl||g.t-(g.klT||-9)<.1) return; g.kipp+=cl(NEUTRAL-g.kipp,-5*dt,5*dt); } };
-function bind(){ const c=$('feld'); c.addEventListener('pointerdown',e=>{ e.preventDefault(); if(Z.mode==='pause'&&Z.warte>.2&&Z.warte<1.1) Z.warte=.2; try{ c.setPointerCapture(e.pointerId); }catch(_){} J.ab(e); });
+  ruhe(dt){ const g=Z.g; if(!g||(E.steuer===0?g.b.st==='reihe':this.a)||g.kl||g.t-(g.klT||-9)<.1) return; g.kipp+=cl(NEUTRAL-g.kipp,-5*dt,5*dt); } };
+function bind(){ for(const n of ['bande','feld']) $('t_'+n).addEventListener('pointerdown',e=>druck(n,e)); const c=$('feld'); c.addEventListener('pointerdown',e=>{ e.preventDefault(); if(Z.mode==='pause'&&Z.warte>.2&&Z.warte<1.1) Z.warte=.2; try{ c.setPointerCapture(e.pointerId); }catch(_){} J.ab(e); });
   c.addEventListener('pointermove',e=>J.zieh(e)); for(const n of ['pointerup','pointercancel']) c.addEventListener(n,e=>J.auf(e));
-  document.addEventListener('keydown',e=>{ const g=Z.g; if(!g||Z.mode==='menu') return; if(e.code==='ArrowUp'||e.code==='ArrowDown') g.ziel=cl(g.ziel+(e.code==='ArrowUp'?-12:12),-F.R5,F.R5); if(e.code==='ArrowLeft'||e.code==='ArrowRight') g.kipp=cl(g.kipp+(e.code==='ArrowLeft'?-.3:.3),-KMAX,KMAX); });
+  document.addEventListener('keydown',e=>{ const g=Z.g; if(!g||Z.mode==='menu') return; if(e.code==='ArrowUp'||e.code==='ArrowDown') g.ziel=cl(g.ziel+(e.code==='ArrowUp'?-12:12),-F.R5,F.R5); if(e.code==='KeyF') g.will('feld'); if(e.code==='KeyB') g.will('bande'); if(e.code==='ArrowLeft'||e.code==='ArrowRight') g.kipp=cl(g.kipp+(e.code==='ArrowLeft'?-.3:.3),-KMAX,KMAX); });
   $('bEnd').onclick=()=>{ if(Z.mode!=='menu'){ Z.R=null; menu(); } }; ['touchmove','gesturestart'].forEach(n=>document.addEventListener(n,e=>{ if(!e.target.closest('.sheet')) e.preventDefault(); },{passive:false}));
   document.addEventListener('visibilitychange',()=>{ last=performance.now(); J.a=J.b=null; }); }
-function layout(){ const w=innerWidth, h=innerHeight, run=document.body.classList.contains('run'), sb=parseFloat(getComputedStyle($('sab')).height)||0; $('hL').textContent=E.art==='block'?'Daumen schiebt die Fünferreihe':'Fünferreihe'; $('hR').textContent=E.art==='block'||E.fang===0?'':'Dreierreihe';
+function layout(){ const w=innerWidth, h=innerHeight, run=document.body.classList.contains('run'), sb=parseFloat(getComputedStyle($('sab')).height)||0; $('hL').textContent=E.art==='block'?'Daumen schiebt die Fünferreihe':E.steuer?'Fünferreihe':''; $('hR').textContent=E.art==='block'||E.fang===0||!E.steuer?'':'Dreierreihe'; $('hL').style.width=E.art==='block'?'100%':'50%';
   FSZENE.V.blick=E.blick; $('cv').style.width=w+'px'; $('cv').style.height=h+'px'; FSZENE.groesse(w,h,Math.round(h*.135)+parseFloat(getComputedStyle($('sat')).height||0)*.6,Math.round(h*.245)+sb); if(Z.g&&!run) FSZENE.bild(Z.g,{zeig:true}); }
 AUDIO.state.sfxOn=true; FSZENE.bau($('cv'),new F.Spiel({lib:LIB,lv:0}).R); bind(); addEventListener('resize',layout); layout(); menu(); requestAnimationFrame(t=>{ last=t; lauf(t); });
 window.__fl={Z,E,F,LIB,begin,neuerBall,schritt,los,ende,menu,J};
