@@ -25,6 +25,24 @@ window.RHY=(()=>{
     const at=k=>{ const tt=k*st; while(i<T.length-2&&T[i+1]<tt) i++; const u=cl((tt-T[i])/Math.max(1,T[i+1]-T[i]),0,1); return [Math.round((r.g[i]+(r.g[i+1]-r.g[i])*u)/10),Math.round((r.d[i]+(r.d[i+1]-r.d[i])*u)/10)]; };
     let [g,d]=at(0); p16(n); p16(g); p16(d); for(let k=1;k<n;k++){ const a=at(k), x=cl(a[0]-g,-127,127), y=cl(a[1]-d,-127,127); g+=x; d+=y; by.push(x&255,y&255); }
     return 'TRH1.'+encodeURIComponent((r.grp&&r.grp!==FR?r.grp+US:'')+(r.name||'Rhythmus')).replace(/\./g,'%2E')+'.'+b64(Uint8Array.from(by)); }
+  /* ---- Kurze Rhythmen auf volle Laenge bringen ----
+     Haengt echte Stuecke anderer Rhythmen an: erst aus demselben Ordner, sonst aus der Auswahl, sonst irgendeiner, zur Not er selbst.
+     Eingestiegen wird dort, wo beide Stangen fast gleich stehen und aehnlich schnell fahren; der Rest (auch im Tempo) laeuft weich aus. */
+  const U=220/205, GR=[330-91.5*U,330+91.5*U], DR=[330-301*U,330+69*U];
+  function fein(r){ const n=Math.max(2,Math.floor(r.t[r.t.length-1]*.06)+1), g=new Float32Array(n), d=new Float32Array(n); let i=0; for(let k=0;k<n;k++){ const x=k/.06; while(i<r.t.length-2&&r.t[i+1]<x) i++; const u=cl((x-r.t[i])/Math.max(1,r.t[i+1]-r.t[i]),0,1); g[k]=(r.g[i]+(r.g[i+1]-r.g[i])*u)/10; d[k]=(r.d[i]+(r.d[i+1]-r.d[i])*u)/10; } return {r,g,d,n}; }
+  const FM=new Map(), FK=r=>{ const k=r.id+'|'+r.dur; let f=FM.get(k); if(!f){ if(FM.size>300) FM.clear(); FM.set(k,f=fein(r)); } return f; };
+  const tem=(a,i)=>{ const p=Math.max(0,Math.min(a.length-1,i)), q=Math.max(0,p-4), z=p===q?Math.min(a.length-1,p+4):p, y=p===q?p:q; return z===y?0:(a[z]-a[y])/(z-y); };      // Einheiten je Bild
+  function einstiege(G,D,pool,benutzt){ const e=G.length-1, g=G[e], d=D[e], vg=tem(G,e), vd=tem(D,e), o=[];
+    for(const r of pool){ const f=FK(r), bis=f.n>300?f.n-180:Math.floor(f.n*.4); let b=null; for(let i=0;i<=bis;i+=2){ const c=Math.max(Math.abs(f.g[i]-g),Math.abs(f.d[i]-d))/U+1.6*(Math.abs(tem(f.g,i+4)-vg)+Math.abs(tem(f.d,i+4)-vd))/U+i/60+(benutzt.has(r.id)?14:0);
+        if(!b||c<b.c||i-b.i>30){ if(b&&i-b.i>30) o.push(b); if(!b||i-b.i>30||c<b.c) b={f,i,c}; } } if(b) o.push(b); } return o.sort((a,b)=>a.c-b.c); }
+  function kette(rh,wahl,sek=15){ if(!rh||!rh.t||rh.dur>=sek-.02) return rh; const a=FK(rh), N=Math.round(sek*60)+1, G=Array.from(a.g), D=Array.from(a.d), alle=list(), gr=grp(rh), teile=[{id:rh.id,name:rh.name,ab:0,von:0}], benutzt=new Set([rh.id]);
+    const da=l=>l.filter(r=>r&&r.t&&r.t.length>1&&r.dur>=1.2), ord=new Map(); da([...(wahl||[]),...alle]).forEach(r=>{ if(!ord.has(r.id)) ord.set(r.id,r); }); const alles=[...ord.values()], gewaehlt=new Set((wahl||[]).map(r=>r.id)), fremd=r=>r.id!==rh.id;
+    const pool=[alles.filter(r=>fremd(r)&&grp(r)===gr),alles.filter(r=>fremd(r)&&gewaehlt.has(r.id)),alles.filter(fremd),[rh]].find(l=>l.length);
+    for(let z=0;z<40&&G.length<N;z++){ const q=einstiege(G,D,pool.length>1?pool.filter(r=>r.id!==teile[teile.length-1].id):pool,benutzt); if(!q.length) break; const gut=q.filter(v=>v.c<=Math.max(18,q[0].c+8)).slice(0,12), v=gut[Math.floor(Math.random()*gut.length)], f=v.f, e=G.length-1;
+      const og=G[e]-f.g[v.i], od=D[e]-f.d[v.i], sg=tem(G,e)-tem(f.g,v.i+4), sd=tem(D,e)-tem(f.d,v.i+4), L=Math.round(cl(14+Math.max(Math.abs(og),Math.abs(od))*.55,16,60));
+      teile.push({id:f.r.id,name:f.r.name,ab:Math.round(e/.06),von:Math.round(v.i/.06)}); benutzt.add(f.r.id);
+      for(let k=1;v.i+k<f.n&&G.length<N;k++){ const u=Math.min(1,k/L), h=2*u*u*u-3*u*u+1, s=(u*u*u-2*u*u+u)*L; G.push(cl(f.g[v.i+k]+og*h+sg*s,...GR)); D.push(cl(f.d[v.i+k]+od*h+sd*s,...DR)); } }
+    return {...rh,dur:(G.length-1)/60,t:G.map((_,i)=>Math.round(i/.06)),g:G.map(v=>Math.round(v*10)),d:D.map(v=>Math.round(v*10)),teile,echt:rh.dur}; }
   let seq=0;
   function dec(nameEnc,data){ let name='Rhythmus', ord=''; try{ name=decodeURIComponent(nameEnc)||name; }catch(_){} if(name.includes(US)){ const q=name.split(US); ord=q[0].trim().slice(0,24); name=q.slice(1).join(' ')||'Rhythmus'; } const by=unb(data), r16=o=>{ const v=(by[o]<<8)|by[o+1]; return v>32767?v-65536:v; }, s8=v=>v>127?v-256:v;
     const n=r16(0); if(!(n>=2&&n<=2000)||by.length<6+(n-1)*2) throw new Error('unvollstaendig'); let g=r16(2), d=r16(4); const t=[0],G=[g*10],D=[d*10];
@@ -96,5 +114,5 @@ window.RHY=(()=>{
         else if(a==='weg'){ const x=rs.find(x=>x.id===ed); if(!confirm('„'+x.name+'“ löschen?')) return; sichern(list().filter(q=>q.id!==x.id)); neu(); }
         else if(a==='ok'){ const q=list(), x=q.find(x=>x.id===ed), n=el.querySelector('#rgN').value.trim().slice(0,40); let z=so.value; if(z==='\u0001'){ z=el.querySelector('#rgNo').value.trim().slice(0,24); if(!z){ el.querySelector('#rgNo').focus(); return; } ordner([...ordner(),z]); if(/^eigene$/i.test(z)) z=''; } if(n) x.name=n; x.grp=z; sichern(q); tab(z); o.edited&&o.edited(x); neu(); } }); };
     draw(); return draw; }
-  return {ui,tab,grp,gname,groups,ordner,eigen,MAX,list,store,enc,parse,take,msg,pack,link,fromHash,shareLink,shareFile,pick,esc,split,join};
+  return {kette,ui,tab,grp,gname,groups,ordner,eigen,MAX,list,store,enc,parse,take,msg,pack,link,fromHash,shareLink,shareFile,pick,esc,split,join};
 })();

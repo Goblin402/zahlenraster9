@@ -268,9 +268,9 @@ function probeStep(now){
 function newAttempt(now){
   if(!L) return; L.n++; L.cur={n:L.n,t:now};
   if(RH.mode==='rhythm'){
-    const rh=rhNext(); RH.active={rh,t0:now}; tlMax=Math.min(SHOT_CLOCK,Math.max(1,rh.dur));
+    const rh=RHY.kette(rhNext(),RH.list,SHOT_CLOCK); RH.active={rh,t0:now}; tlMax=SHOT_CLOCK;   // kurze Rhythmen laufen mit passenden Stuecken weiter, immer volle Uhr
     const p=rhPos(rh,0); goalieX=p[0]; rodX=p[1];
-    ev('rhythm',{n:L.n,id:rh.id,name:rh.name,dur:rh.dur},now);
+    ev('rhythm',{n:L.n,id:rh.id,name:rh.name,dur:rh.echt||rh.dur,...(rh.teile?{teile:rh.teile}:{})},now);
   }
   ev('ready',{n:L.n,s:snap()},now);
   if(PR.active){ ev('probe_off',{n:PR.active.n,reason:'neuer Versuch'},now); PR.active=null; }
@@ -484,7 +484,7 @@ function injectUI(){
         <div style="margin:16px 0 6px;font-weight:600">Rhythmen von Freunden</div>
         <textarea id="labRhCode" placeholder="Code hier einfügen (TRH1.…), auch mehrere auf einmal" style="width:100%;min-height:64px;margin-top:10px;border-radius:12px;background:#ffffff0d;color:#e8edf2;border:1px solid #ffffff22;padding:10px;font-size:12px"></textarea>
         <div class="labRow" style="margin-top:8px"><button class="labBtn" id="labRhAdd">Code übernehmen</button><button class="labBtn" id="labRhOpen">Datei öffnen</button></div>
-        <p class="labNote" style="margin:8px 0 0">Jeder Versuch spielt einen zufälligen der gewählten Rhythmen von vorne ab – du hast so lange Zeit, wie der Rhythmus dauert.</p></div></div>
+        <p class="labNote" style="margin:8px 0 0">Jeder Versuch spielt einen zufälligen der gewählten Rhythmen von vorne ab. Du hast immer 15 Sekunden: Ist er kürzer, geht es fließend mit einem anderen weiter, am liebsten aus demselben Ordner.</p></div></div>
     <div class="labBox"><h3>Auflagepunkt</h3><div class="labSeg labPos" id="labPosSeg">${SPOS.map(([v,n])=>`<button data-v="${v}">${n}</button>`).join('')}</div></div>
     <div class="labBox"><h3>Balltempo</h3><div class="labSeg" id="labTpSeg">
       <button data-r="1">Echt<small>31 km/h, wie dein Schuss</small></button><button data-r="0">TFoos<small>langsamer, wie in der App</small></button></div></div>

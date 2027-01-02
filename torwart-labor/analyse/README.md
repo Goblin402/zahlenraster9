@@ -25,3 +25,5 @@
 - Die Kamera steht wie im Viertelfinale; Abbildung über SIFT, Restfehler 0,2 Pixel.
 - Tony-Bot: 37 Schüsse aus zwei Spielen, Netz unverändert (ein Neutraining mit den neuen Rhythmen war nicht besser). Mitte wird jetzt öfter geschossen.
 - Nico als Schütze (`finale/nicobot.py` → `stuermer/nico.json`): Fuß `s` und Ball `b` getrennt (Ball rollt 0,43-mal so weit), `dr` = Abdrift bis zum Tor. Stufe 4 in `stbrain.js`, Gedächtnis `tstr_hirnN`. Test: `LV=4 NET=tonyhirn.json node ts3.js "" TonyTW`.
+- Kurze Rhythmen: `RHY.kette()` in `rhyshare.js` hängt beim Spielen passende echte Stücke an (gleicher Ordner, sonst Auswahl, sonst irgendeiner), immer 15 s. Im Export steht die Kette im Ereignis `rhythm` unter `teile` (`ab` = ms im Versuch, `von` = ms im Original).
+- `finale/anpass.js`: Simulation zur Frage, ob sich Profi-Rhythmen an den Schützen anpassen können, indem aus mehreren echten Ketten die beste gewählt wird (noch nicht eingebaut).

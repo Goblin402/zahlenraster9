@@ -1,0 +1,11 @@
+/* Was bringt Anpassen? Schuetze mit Gewohnheit gegen echte Profi-Rhythmen: zufaellige Ketten vs. aus K Ketten die beste gegen seine letzten Schuesse */
+const src=require('fs').readFileSync(__dirname+'/tkette.js','utf8').split('const own=')[0]; eval(src+`;globalThis.L=RHY.list();`);
+const U=220/205, HB=28.5, R=Math.random, ga=()=>Math.sqrt(-2*Math.log(1-R()))*Math.cos(6.283*R()); const mm=v=>(v/10-330)/U;
+const frei=(c,t,x)=>{ const i=Math.min(900,Math.round((t+.2)*60)), g=mm(c.g[i]), d=mm(c.d[i]); return Math.min(Math.abs(g-x),Math.abs(d-x),Math.abs(d+232-x))>=HB; };
+const zieh=(l)=>RHY.kette(l[Math.floor(R()*l.length)],l);
+// Erwartete Tore gegen die Gewohnheit (letzte 12 Schuesse, neuere zaehlen mehr; Zeit +-0.5 s, Ort +-12 mm)
+const wert=(c,S)=>{ let s=0,w=0; S.forEach((q,k)=>{ const v=Math.pow(.88,S.length-1-k); for(let z=-2;z<=2;z++) for(const o of [-12,0,12]){ s+=v*frei(c,Math.max(.3,q.t+z*.25),Math.max(-85,Math.min(85,q.x+o))); w+=v; } }); return w?s/w:0; };
+const arten={ 'immer rechts, 3 s':()=>({x:80+ga()*4,t:Math.max(.5,3+ga()*.3)}), 'rechts, Zeit beliebig':()=>({x:80+ga()*4,t:1+R()*8}), 'abwechselnd L/R, 3 s':k=>({x:(k%2?80:-80)+ga()*4,t:Math.max(.5,3+ga()*.4)}), 'ueberall, beliebig':()=>({x:-85+R()*170,t:1+R()*8}) };
+// Schuetze, der guckt: nimmt ab 1.5 s die erste Luecke, die vor 0.2 s an seiner Lieblingsecke (oder wo auch immer) offen war
+const schaut=(c,lieb)=>{ for(let t=1.5+R()*1.5;t<14;t+=1/20){ const X=lieb?[80]:[-80,0,80].sort(()=>R()-.5); for(const x of X) if(frei(c,t-.35,x)&&frei(c,t-.45,x)) return {x:x+ga()*4,t}; } return {x:80,t:14}; };
+for(const n of ['Nico','Tony','Pascal']){ const l=globalThis.L.filter(r=>RHY.grp(r)===n); for(const [a,f] of [...Object.entries(arten),['guckt, nur rechts',null],['guckt, alle Ecken',null]]){ const z=[]; for(const K of [1,6,20]){ let g=0,m=0; for(let s=0;s<50;s++){ const S=[]; for(let k=0;k<20;k++){ let c=zieh(l); if(K>1&&S.length>=3){ let b=wert(c,S); for(let i=1;i<K;i++){ const d=zieh(l), w=wert(d,S); if(w<b){ b=w; c=d; } } } const q=f?f(k):schaut(c,a.includes('rechts')); const t=frei(c,q.t,Math.max(-85,Math.min(85,q.x))); if(k>=5){ g+=t; m++; } S.push(q); if(S.length>12) S.shift(); } } z.push((100*g/m).toFixed(0)+' %'); } console.log(n.padEnd(7),a.padEnd(24),'zufaellig',z[0],'| aus 6',z[1],'| aus 20',z[2]); } }
