@@ -84,7 +84,7 @@ window.__mkStuermer=function(J){
       P.hub=0; for(const t of sw.q.t){ if(sw.f<t[1]&&f>=t[1]){ P.tipps++; ruhe=ms+45; } if(f>t[0]-1&&f<t[1]) P.hub=Math.max(P.hub,Math.sin(Math.PI*cl((f-t[0]+1)/(t[1]-t[0]+1),0,1))); } sw.f=f;
       const s=at(sw.q.s,f)+sw.off*Math.exp(-(ms-sw.t0)/110), dt=Math.max(1,ms-(P.lm||ms-16)); P.v=(s-P.s)/dt*1000; P.s=s; P.lm=ms; if(!NI) return s; P.b=at(sw.q.b,f)+sw.ob*Math.exp(-(ms-sw.t0)/110); return P.b; };
     P.still=(ms,s)=>{ P.s=s; P.b=s; P.v=0; P.lm=ms; P.hub=0; sw.q=null; heiss=-1; };
-    P.ready=()=>{ P.mw=Math.min(9,1.5-2.5*Math.log(1-R())); vAt=NI&&R()>(TD.vp||.25)?1e9:P.mw*(.7+.8*R()); }; P.ready();
+    P.ready=()=>{ P.mw=Math.min(9,1.5-2.5*Math.log(1-R())); vAt=NI&&R()>(TD.vp||.4)?1e9:P.mw*(.7+.8*R()); }; P.ready();
     /* Nico schiesst aus dem Pendeln heraus: nur wenn Fuss und Ball dort sind, wo eine echte Bahn beginnt */
     const weit=v=>Math.abs(v.s[0]-P.s)+Math.abs(v.b[0]-P.b), reach=k=>NI?TD.Z[k].v.some(v=>weit(v)<16&&P.v*Math.sign(v.s[v.s.length-1]-v.s[0])>-420):k==='L'?P.s>-48&&P.s<30&&P.v<60:k==='R'?P.s<-14&&P.v<120:k==='G'?P.s>-13&&P.s<30:true;
     const wahl=k=>{ let b=null, m=1e9; for(const v of TD.Z[k].v){ const e=NI?weit(v):Math.abs(v.s[0]-P.s); if(e<m){ m=e; b=v; } } return b; };
