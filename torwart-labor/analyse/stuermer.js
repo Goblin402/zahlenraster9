@@ -4,13 +4,14 @@
    ===================================================================== */
 (function(){
 'use strict';
-const VER='stuermer-1.2', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
+const VER='stuermer-1.3', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
 const B=window.__mkStuermer(window.__STUERMER), BT=window.__mkStuermer(window.__TONYHIRN);   // Tony hat ein eigenes Netz und merkt sich eigene Gewohnheiten
 const G_MIN=CX-77*UMM, G_MAX=CX+77*UMM, D_MIN=RDMIN, D_MAX=RDMAX;          // Torwart stoppt 14 mm vor dem Pfosten, gemessen am Turniertisch
 const $=id=>document.getElementById(id), mm=x=>(x-CX)/UMM, px=v=>CX+v*UMM, esc=RHY.esc;
 const ls=(k,d)=>{ try{ const v=localStorage.getItem('tstr_'+k); return v==null?d:JSON.parse(v); }catch(_){ return d; } };
 const sv=(k,v)=>{ try{ localStorage.setItem('tstr_'+k,JSON.stringify(v)); return true; }catch(_){ return false; } };
-const ST={ mode:'menu', lv:ls('lv',1), tg:CX-30, td:CX-S*.55, MM:[B.unpack(ls('hirn',null)),BT.unpack(ls('hirnT',null))], get M(){ return this.MM[this.lv===3?1:0]; }, P:null, R:null, plan:null };
+const MI=()=>ST.lv>2?ST.lv-2:0, MK=()=>['hirn','hirnT','hirnN'][MI()], PROFI=()=>[null,window.__TONY,window.__NICO][MI()];   // 3 = Tony, 4 = Nico: eigene Bewegungen, eigenes Gedaechtnis
+const ST={ mode:'menu', lv:ls('lv',1), tg:CX-30, td:CX-S*.55, MM:[B.unpack(ls('hirn',null)),BT.unpack(ls('hirnT',null)),BT.unpack(ls('hirnN',null))], get M(){ return this.MM[MI()]; }, P:null, R:null, plan:null };
 goalieX=ST.tg; rodX=ST.td;
 
 /* ---------- Runden speichern (fuer Analysen) ---------- */
@@ -26,7 +27,7 @@ window.__slideT=d=>{ if(ST.path) return (ST.path.p.length-1)/60; const r=TP.vp*T
 const _updateBall=updateBall;
 updateBall=function(dt,now){ if(ball.phase==='slide'){ TP.t+=dt/2; const q=ball.targetX-ball.x;
     /* Tony: seine echte Bahn Bild fuer Bild, dann der Schuss */
-    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; for(const t of ST.path.t) if((ST.path.f||0)<t[1]&&f>=t[1]) KLANG.tipp(); ST.path.f=f; if(f>=p.length-1){ ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); shooterX=ball.x; } return; }
+    if(ST.path){ const f=(now-ST.path.t0)*.06, p=ST.path.p; for(const t of ST.path.t) if((ST.path.f||0)<t[1]&&f>=t[1]) KLANG.tipp(); ST.path.f=f; if(f>=p.length-1){ const dr=ST.path.dr||0; if(ST.path.s) window.__fuss=ST.path.s[p.length-1]; ball.x=ball.targetX; shooterX=ball.x; ST.path=null; commitShot(0,0); ball.shotTan=dr*UMM/174; ball.phase='shoot'; kickAnim=KICK; } else { ball.x=px(B.at(p,f)); if(ST.path.s) window.__fuss=B.at(ST.path.s,f); shooterX=ball.x; } return; }
     if(TP.t+dt/2<TP.min-1e-9&&Math.abs(q)<=sidePx()*dt){ ball.x=ball.targetX-(q<0?-.01:.01); shooterX=ball.x; } else _updateBall(dt,now); TP.t+=dt/2; } else { TP.t=0; _updateBall(dt,now); } };
 updateReaction=function(){};
 updatePuppets=function(dt,now){
@@ -39,10 +40,10 @@ recordShot=function(res){ const r=res||ball.result; if(ST.mode==='play'&&inRound
 /* Haptik aus Sicht des Torwarts: gehalten = gut */
 const buzz=ok=>{ try{ ok?_hs():_hf(); }catch(_){} }; const _hs=HAPTIC.success.bind(HAPTIC), _hf=HAPTIC.fail.bind(HAPTIC); try{ HAPTIC.fail=function(){}; }catch(_){}
 
-const merke=()=>ST.lv===3?sv('hirnT',BT.pack(ST.M)):sv('hirn',B.pack(ST.M));
+const merke=()=>sv(MK(),(MI()?BT:B).pack(ST.M));
 /* ---------- Ablauf ---------- */
 function begin(){
-  closeAll(); ST.path=null; window.__hub=0; KLANG.an(); ST.P=ST.lv===3?BT.tony(ST.M,window.__TONY):B.player(ST.M,ST.lv); ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
+  closeAll(); ST.path=null; window.__hub=0; KLANG.an(); ST.P=MI()?BT.tony(ST.M,PROFI(),ST.lv):B.player(ST.M,ST.lv); window.__fuss=null; ST.R={id:'st'+Date.now().toString(36),start:Date.now(),shots:[],ev:[]}; ST.plan=null;
   ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; shooterX=restX; ball.posted=0; ST.mode='count'; hud(); document.body.classList.add('run'); layoutPads();
   let n=3; const el=$('stCount'), tick=()=>{ if(ST.mode!=='count') return; if(n){ el.textContent=n--; el.className='on'; setTimeout(tick,700); } else { el.className=''; ST.mode='play'; inRound=true; const now=performance.now(); resetNow(now); } }; tick();
 }
@@ -53,9 +54,9 @@ function think(now){
   const live=ST.mode==='play'&&ball.phase!=='done', w=live&&ST.t0?(now-ST.t0)/1000:0;
   P.see(now,mm(goalieX),mm(rodX),live,w);
   if(ST.mode!=='play'||ball.phase!=='idle') return;
-  if(P.swing){ const n=P.tipps; ball.x=px(P.swing(now,w)); shooterX=ball.x; window.__hub=P.hub; if(P.tipps>n) KLANG.tipp(); }
+  if(P.swing){ const n=P.tipps; ball.x=px(P.swing(now,w)); shooterX=ball.x; window.__fuss=PROFI()===window.__NICO&&MI()?P.s:null; window.__hub=P.hub; if(P.tipps>n) KLANG.tipp(); }
   if(!ST.plan){ if((ST.odd=!ST.odd)) return; const q=P.decide(w,CLOCK); if(q){ ST.plan=q; q.at=now+q.delay*1000; q.w=w; } }
-  if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; shootAt(px(q.x),now); if(P.path&&ball.phase==='slide') { ST.path={...P.path(q),t0:now}; window.__hub=0; } }
+  if(ST.plan&&now>=ST.plan.at){ const q=ST.plan; q.i=P.T.g.length-1; spreadOn=false; const bahn=P.path?P.path(q):null; shootAt(px(q.x-(bahn&&bahn.dr||0)),now); if(bahn&&ball.phase==='slide') { ST.path={...bahn,t0:now}; window.__hub=0; } }
   const s=Math.floor(w); if(s!==ST.sec){ ST.sec=s; $('stMsg').textContent=s<1?'Ball liegt bereit':'Er wartet … '+s+' s'; $('stMsg').className=''; }
 }
 function result(r){
@@ -71,7 +72,7 @@ function finish(){
   const i10=a=>a.map(v=>Math.round(v*10)); DB.put({id:R.id,ver:VER,start:R.start,level:B.LEV[ST.lv].name,hz:B.HZ,einheit:'mm x10 um die Tormitte; d = linke Zweier-Puppe, rechte = d+2320',g:i10(T.g),d:i10(T.d),ok:T.ok.join(''),shots:R.shots,seen:ST.M.shots}).catch(()=>{});
   showEnd(R);
 }
-function abort(){ inRound=false; if(ST.M&&ST.P) merke(); ST.mode='menu'; ST.P=null; ST.path=null; window.__hub=0; $('stCount').className=''; document.body.classList.remove('run'); ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; layoutPads(); hud(); showMenu(); }
+function abort(){ inRound=false; if(ST.M&&ST.P) merke(); ST.mode='menu'; ST.P=null; ST.path=null; window.__hub=0; window.__fuss=null; $('stCount').className=''; document.body.classList.remove('run'); ball.phase='idle'; ball.result=null; ball.x=restX; ball.y=yBar; layoutPads(); hud(); showMenu(); }
 
 /* ---------- Was hat er gefunden? ---------- */
 let UP=1;                                                                 // zeigt +x auf dem Bildschirm nach oben?
@@ -112,7 +113,7 @@ body.ed #wrap,body.ed #appBg,body.ed #onb{visibility:hidden}body.ed #cv3d{visibi
 .pad .tr{position:absolute;left:50%;width:4px;margin-left:-2px;top:34px;bottom:18px;background:#ffffff33;border-radius:2px}.pad .kn{position:absolute;left:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:#45A83C;box-shadow:0 0 0 6px #45A83C33}.pad.act .kn{box-shadow:0 0 0 12px #45A83C55}.pad .post{position:absolute;left:calc(50% - 9px);width:18px;height:2px;background:#ffffffaa}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;z-index:30;background:#0b1016fa;border-top:1px solid #ffffff1f;border-radius:22px 22px 0 0;padding:20px 16px max(24px,env(safe-area-inset-bottom));display:none;font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;color:#e8edf2;max-width:560px;margin:0 auto}
 .sheet.on{display:block}.sheet h2{margin:0 0 8px;font-size:22px}.sheet h3{font-size:15px;color:#e8edf2;margin:20px 0 8px}.sheet p{font-size:15px;line-height:1.45;color:#c4ccd4;margin:6px 0}.sheet .mu{font-size:13px;color:#8b95a1}
-.seg2{display:flex;gap:8px}.seg2 button{flex:1;min-height:48px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:15px}.seg2 button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
+.seg2{display:flex;gap:8px}#stLv{gap:6px}#stLv button{padding:0 2px;font-size:14.5px}.seg2 button{flex:1;min-height:48px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:15px}.seg2 button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
 .go{width:100%;min-height:54px;font-size:17px;margin-top:14px}.row2{display:flex;gap:8px;margin-top:10px}.row2 .eb{flex:1}
 .fd{padding:11px 13px;border-radius:13px;background:#ff6b6b14;border:1px solid #ff6b6b38;margin:8px 0;font-size:15px;line-height:1.4}.fd.ok{background:#5FC24F14;border-color:#5FC24F38}
 .big{font-size:44px;font-weight:900;line-height:1}.big small{font-size:17px;font-weight:700;color:#aeb8c2}
@@ -132,14 +133,14 @@ function hud(){ const R=ST.R, run=ST.mode==='play'||ST.mode==='count'; $('stEnd'
   if(!run){ $('stScore').textContent='Torwart-Labor'; $('stDots').innerHTML=''; $('stMsg').textContent=''; $('stMsg').className=''; return; }
   const g=R.shots.filter(s=>s.goal).length, n=R.shots.length; $('stScore').innerHTML='Gehalten '+(n-g)+' <i>Schuss '+Math.min(SHOTS,n+1)+' von '+SHOTS+'</i>'; $('stDots').innerHTML=Array.from({length:SHOTS},(_,i)=>'<b class="'+(R.shots[i]?(R.shots[i].goal?'g':'s'):'')+'"></b>').join(''); }
 const wissen=()=>{ const M=ST.M; return M.shots?'Er hat schon '+M.shots+'-mal auf dich geschossen und merkt sich deine Gewohnheiten.':'Er kennt dich noch nicht. Mit jeder Runde lernt er deine Gewohnheiten.'; };
-function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); return H.length<2?'':`<h3>Deine Runden ${ST.lv===3?'gegen':'auf'} ${B.LEV[ST.lv].name}</h3><div class="hb">${H.map(h=>`<div>${h.s}<i style="height:${4+h.s*4.6}px"></i></div>`).join('')}</div><p class="mu">Gehaltene Schüsse von 10, die neueste Runde steht rechts.</p>`; }
+function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); return H.length<2?'':`<h3>Deine Runden ${ST.lv>2?'gegen':'auf'} ${B.LEV[ST.lv].name}</h3><div class="hb">${H.map(h=>`<div>${h.s}<i style="height:${4+h.s*4.6}px"></i></div>`).join('')}</div><p class="mu">Gehaltene Schüsse von 10, die neueste Runde steht rechts.</p>`; }
 const stufen=()=>`<div class="seg2" id="stLv">${B.LEV.map((l,i)=>`<button data-i="${i}" class="${i===ST.lv?'on':''}">${l.name}</button>`).join('')}</div>`;
 function bindLv(sh,again){ sh.querySelectorAll('#stLv button').forEach(b=>b.onclick=()=>{ ST.lv=+b.dataset.i; sv('lv',ST.lv); again(); }); }
 function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens 15 Sekunden pro Schuss.</p>
-   <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber. Er schwingt und tippt wie im Spiel, schießt auf Tonys echten Bahnen und liest, wohin du gleich fährst. Mit Ton spielen!'][ST.lv]}</p>
+   <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber und Nico Wohlgemuth. Er schwingt und tippt wie im Spiel, schießt auf Tonys echten Bahnen und liest, wohin du gleich fährst. Mit Ton spielen!','Nachgebaut nach Nico Wohlgemuth, aus '+window.__NICO.schuesse+' echten Schüssen im Finale gegen Tony. Er pendelt schnell mit dem Fuß über dem Ball, der Ball rollt dabei nur knapp halb so weit mit. Geschossen wird mitten aus dem Pendeln, schräg in die Ecke oder in die Mitte.'][ST.lv]}</p>
    <button class="eb pri go" id="stGo">Runde starten</button>${verlauf()}<h3>Sein Wissen über dich</h3><p>${wissen()}</p><div class="row2"><button class="eb" id="stShare">Runden teilen</button><button class="eb" id="stForget" ${ST.M.shots?'':'disabled'}>Wissen löschen</button></div>`;
   closeAll(); sh.classList.add('on'); bindLv(sh,showMenu); $('stGo').onclick=begin; $('stForget').onclick=vergiss; $('stShare').onclick=teilen; prep(); }
-function vergiss(){ if(!confirm('Soll der Stürmer alles über dich vergessen? Deine Runden bleiben erhalten.')) return; const T=ST.lv===3; ST.MM[T?1:0]=(T?BT:B).fresh(); sv(T?'hirnT':'hirn',null); showMenu(); toast('Er fängt bei null an'); }
+function vergiss(){ if(!confirm('Soll der Stürmer alles über dich vergessen? Deine Runden bleiben erhalten.')) return; ST.MM[MI()]=(MI()?BT:B).fresh(); sv(MK(),null); showMenu(); toast('Er fängt bei null an'); }
 function showEnd(R){ const sh=$('shEnd'), F=R.find, sv_=SHOTS-R.goals, cells=UP>0?F.frei.slice().reverse():F.frei, pos=x=>{ const f=(clamp(x,-85,85)+85)/170; return (UP>0?1-f:f)*100; };
   sh.innerHTML=`<div class="big">${sv_} <small>von 10 gehalten · ${B.LEV[R.lv].name}</small></div>
    <h3>Das hat er gefunden</h3>${F.list.length?F.list.map(t=>'<div class="fd">'+t+'</div>').join(''):'<p>Keine klare Schwäche. Stark verteidigt!</p>'}${F.gut&&F.gut.length?'<h3>Das war gut</h3>'+F.gut.map(t=>'<div class="fd ok">'+t+'</div>').join(''):''}

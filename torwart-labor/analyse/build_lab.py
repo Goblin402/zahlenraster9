@@ -8,7 +8,7 @@ if TITLE_LAB := (len(sys.argv) <= 3):
     lab = (d / 'robot.js').read_text(encoding='utf-8') + '\nwindow.__ROBOT=' + ((d / 'robot.json').read_text().strip() if (d / 'robot.json').exists() else 'null') + ';\n' + (d / 'brain.js').read_text(encoding='utf-8') + '\nwindow.__PRIOR=' + (d / 'prior.json').read_text().strip() + ';\n' + lab
 if len(sys.argv) > 3 and sys.argv[3].endswith('stuermer.js'):
     d = pathlib.Path('/home/claude/tf')
-    lab = (d / 'stbrain.js').read_text(encoding='utf-8') + '\nwindow.__STUERMER=' + (d / 'st/stuermer.json').read_text().strip() + ';\nwindow.__TONY=' + (d / 'st/tony.json').read_text(encoding='utf-8').strip() + ';\nwindow.__TONYHIRN=' + (d / 'st/tonyhirn.json').read_text().strip() + ';\nwindow.__TIPP=' + (d / 'st/tipp.json').read_text().strip() + ';\n' + lab
+    lab = (d / 'stbrain.js').read_text(encoding='utf-8') + '\nwindow.__STUERMER=' + (d / 'st/stuermer.json').read_text().strip() + ';\nwindow.__TONY=' + (d / 'st/tony.json').read_text(encoding='utf-8').strip() + ';\nwindow.__NICO=' + (d / 'st/nico.json').read_text(encoding='utf-8').strip() + ';\nwindow.__TONYHIRN=' + (d / 'st/tonyhirn.json').read_text().strip() + ';\nwindow.__TIPP=' + (d / 'st/tipp.json').read_text().strip() + ';\n' + lab
 TITLE = sys.argv[4] if len(sys.argv) > 4 else 'Stürmer-Labor'
 
 def rep(s, old, new, count=1):

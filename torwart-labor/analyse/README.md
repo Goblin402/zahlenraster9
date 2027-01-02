@@ -24,3 +24,4 @@
 - `finale/`: ganze Aufnahme statt Einzelclips. `tr.py` (Streifen je Stange) → `trk.py` (Puppen) → `fuss.py` (Ball, Fuß) → `such.py`/`sch.py` (Ballbesitze, Schüsse) → `fix.py` (Zweierreihe um eine Puppe versetzt: reparieren) → `ausgabe.py` (Rhythmen) / `daten2.py` (Tony-Schüsse). `wdh.py` erkennt Wiederholungen (laufen mit 2/3 Tempo).
 - Die Kamera steht wie im Viertelfinale; Abbildung über SIFT, Restfehler 0,2 Pixel.
 - Tony-Bot: 37 Schüsse aus zwei Spielen, Netz unverändert (ein Neutraining mit den neuen Rhythmen war nicht besser). Mitte wird jetzt öfter geschossen.
+- Nico als Schütze (`finale/nicobot.py` → `stuermer/nico.json`): Fuß `s` und Ball `b` getrennt (Ball rollt 0,43-mal so weit), `dr` = Abdrift bis zum Tor. Stufe 4 in `stbrain.js`, Gedächtnis `tstr_hirnN`. Test: `LV=4 NET=tonyhirn.json node ts3.js "" TonyTW`.

@@ -7,7 +7,8 @@ window.__mkStuermer=function(J){
   const NB=31, AIM=85, HB=28.5, GM=77, DMIN=-301, DMAX=69, HZ=60, LAG=[0,3,6,10,16,26,42], NL=7, VP=720, ACC=9600, TMIN=.06;
   const H=J.h, NI=J.n, XB=Array.from({length:NB},(_,i)=>-AIM+2*AIM*i/(NB-1)), cl=(v,a,b)=>v<a?a:v>b?b:v;
   const LEV=[ {name:'Leicht',rt:.36,js:.06,aim:15,temp:.25,qs:.3,lr:3e-4,an:3e-4,mb:.6,bs:20},{name:'Mittel',rt:.25,js:.03,aim:8,temp:.07,qs:.6,lr:1.5e-3,an:3e-4,mb:.4,bs:20},{name:'Schwer',rt:.19,js:.017,aim:3,temp:.02,qs:.7,lr:3e-3,an:3e-4,mb:.3,bs:20},
-    {name:'Tony',rt:.11,js:.017,aim:6,hand:3,temp:.03,qs:.965,qv:.8,mix:.3,lr:3e-3,an:3e-4,mb:.5,bs:20} ];
+    {name:'Tony',rt:.11,js:.017,aim:6,hand:3,temp:.03,qs:.965,qv:.8,mix:.3,lr:3e-3,an:3e-4,mb:.5,bs:20},
+    {name:'Nico',rt:.11,js:.017,aim:6,hand:4,temp:.03,qs:.965,qv:.8,mix:.3,lr:3e-3,an:3e-4,mb:.5,bs:20} ];
   const slideT=x=>{ const d=Math.abs(x), r=VP*VP/(2*ACC); return Math.max(TMIN,d<r?Math.sqrt(2*d/ACC):VP/ACC+(d-r)/VP); };
   const SL=XB.map(slideT), KEYS=['a','ab','b','bb','c','cb'];
   const base={}; for(const k of KEYS) base[k]=Float32Array.from(J[k]);
@@ -71,21 +72,22 @@ window.__mkStuermer=function(J){
      Ball schwingt wie in seinen echten Haltezeiten, mit seinen echten Tippern (t = [Fuss hoch, Fuss auf] je Stueck).
      Vor vielen Schuessen laeuft ein echter Vorlauf (Tipp, Tipp, Schuss). Geschossen wird auf einer seiner echten Bahnen
      in eine seiner drei Zonen; er schaut, was bei Ankunft frei sein wird, nicht was gerade frei ist. */
-  function tony(M,TD){ const P=player(M,3), L=P.L, R=Math.random, q=(a,f)=>{ const s=Float32Array.from(a).sort(); return s[Math.floor(cl(f,0,1)*(s.length-1))]; }, KT=kern(L.hand);
-    const Z=[['L','L',1],['R','R',1],['G','R',.8],['M','M',.85]].map(([k,n,f])=>{ const z=TD.Z[k], b=[]; XB.forEach((x,j)=>{ if(Math.abs(x-z.x)<z.sd*1.5+1) b.push(j); }); return {k,n,z,b,sl:slideT(z.x),f}; });
-    const zahl={L:2.4,R:2.4,M:1.2}, anteil=n=>zahl[n]/(zahl.L+zahl.R+zahl.M), sw={q:null,i0:0,t0:0,off:0,art:'H'}; let vAt=0, heiss=-1, ruhe=0;
-    P.s=0; P.v=0; P.hub=0; P.tipps=0;
-    const setze=(ms,o,i,art)=>{ sw.q=o; sw.i0=i; sw.t0=ms; sw.off=P.s-o.s[i]; sw.art=art; sw.f=i; }, frei=(o,i)=>!o.t.some(t=>i>=t[0]-3&&i<=t[1]+2);
-    const next=ms=>{ for(let k=0;k<50;k++){ const h=TD.H[Math.floor(R()*TD.H.length)], i=Math.floor(R()*Math.max(1,h.s.length-60)); if(k>46||(frei(h,i)&&Math.abs(h.s[i]-P.s)<7&&(h.s[i+2]-h.s[i])*P.v>=0)) return setze(ms,h,i,'H'); } };
+  function tony(M,TD,lv=3){ const NI=!!TD.H[0].b, P=player(M,lv), L=P.L, R=Math.random, q=(a,f)=>{ const s=Float32Array.from(a).sort(); return s[Math.floor(cl(f,0,1)*(s.length-1))]; }, KT=kern(L.hand);
+    const Z=(NI?[['L','L',1],['R','R',1],['M','M',.9]]:[['L','L',1],['R','R',1],['G','R',.8],['M','M',.85]]).map(([k,n,f])=>{ const z=TD.Z[k], b=[]; XB.forEach((x,j)=>{ if(Math.abs(x-z.x)<z.sd*1.5+1) b.push(j); }); return {k,n,z,b,sl:slideT(z.x),f}; });
+    const zahl={L:6*TD.Z.L.anteil,R:6*TD.Z.R.anteil,M:6*TD.Z.M.anteil}, anteil=n=>zahl[n]/(zahl.L+zahl.R+zahl.M), sw={q:null,i0:0,t0:0,off:0,art:'H'}; let vAt=0, heiss=-1, ruhe=0;
+    P.s=0; P.b=0; P.v=0; P.hub=0; P.tipps=0;
+    const setze=(ms,o,i,art)=>{ sw.q=o; sw.i0=i; sw.t0=ms; sw.off=P.s-o.s[i]; if(NI) sw.ob=P.b-o.b[i]; sw.art=art; sw.f=i; }, frei=(o,i)=>!o.t.some(t=>i>=t[0]-3&&i<=t[1]+2);
+    const next=ms=>{ const NV=NI?400:50; for(let k=0;k<NV;k++){ const h=TD.H[Math.floor(R()*TD.H.length)], i=Math.floor(R()*Math.max(1,h.s.length-60)); if(k>NV-4||(frei(h,i)&&Math.abs(h.s[i]-P.s)<7&&(h.s[i+2]-h.s[i])*P.v>=0)) return setze(ms,h,i,'H'); } };
     /* Bewegung bis zum Schuss; P.hub = Fuss hebt sich (0..1), P.tipps zaehlt jedes Aufsetzen */
     P.swing=(ms,w)=>{ if(!sw.q) next(ms); let f=sw.i0+(ms-sw.t0)*HZ/1000; if(f>=sw.q.s.length-1){ if(sw.art==='V'){ heiss=ms+520; vAt=w+(R()<.35?.1+R()*.5:1.5+2*-Math.log(1-R())); } next(ms); f=sw.i0; }
-      if(sw.art==='H'&&w>=vAt&&frei(sw.q,Math.floor(f))&&Math.abs(P.s)<34){ const v=TD.V[Math.floor(R()*TD.V.length)]; setze(ms,v,0,'V'); f=0; }
+      if(TD.V.length&&sw.art==='H'&&w>=vAt&&frei(sw.q,Math.floor(f))&&Math.abs(P.s)<34){ const v=TD.V[Math.floor(R()*TD.V.length)]; setze(ms,v,0,'V'); f=0; }
       P.hub=0; for(const t of sw.q.t){ if(sw.f<t[1]&&f>=t[1]){ P.tipps++; ruhe=ms+45; } if(f>t[0]-1&&f<t[1]) P.hub=Math.max(P.hub,Math.sin(Math.PI*cl((f-t[0]+1)/(t[1]-t[0]+1),0,1))); } sw.f=f;
-      const s=at(sw.q.s,f)+sw.off*Math.exp(-(ms-sw.t0)/110), dt=Math.max(1,ms-(P.lm||ms-16)); P.v=(s-P.s)/dt*1000; P.s=s; P.lm=ms; return s; };
-    P.still=(ms,s)=>{ P.s=s; P.v=0; P.lm=ms; P.hub=0; sw.q=null; heiss=-1; };
+      const s=at(sw.q.s,f)+sw.off*Math.exp(-(ms-sw.t0)/110), dt=Math.max(1,ms-(P.lm||ms-16)); P.v=(s-P.s)/dt*1000; P.s=s; P.lm=ms; if(!NI) return s; P.b=at(sw.q.b,f)+sw.ob*Math.exp(-(ms-sw.t0)/110); return P.b; };
+    P.still=(ms,s)=>{ P.s=s; P.b=s; P.v=0; P.lm=ms; P.hub=0; sw.q=null; heiss=-1; };
     P.ready=()=>{ P.mw=Math.min(9,1.5-2.5*Math.log(1-R())); vAt=P.mw*(.7+.8*R()); }; P.ready();
-    const reach=k=>k==='L'?P.s>-48&&P.s<30&&P.v<60:k==='R'?P.s<-14&&P.v<120:k==='G'?P.s>-13&&P.s<30:true;
-    const wahl=k=>{ let b=null, m=1e9; for(const v of TD.Z[k].v){ const e=Math.abs(v.s[0]-P.s); if(e<m){ m=e; b=v; } } return b; };
+    /* Nico schiesst aus dem Pendeln heraus: nur wenn Fuss und Ball dort sind, wo eine echte Bahn beginnt */
+    const weit=v=>Math.abs(v.s[0]-P.s)+Math.abs(v.b[0]-P.b), reach=k=>NI?TD.Z[k].v.some(v=>weit(v)<16&&P.v*Math.sign(v.s[v.s.length-1]-v.s[0])>-420):k==='L'?P.s>-48&&P.s<30&&P.v<60:k==='R'?P.s<-14&&P.v<120:k==='G'?P.s>-13&&P.s<30:true;
+    const wahl=k=>{ let b=null, m=1e9; for(const v of TD.Z[k].v){ const e=NI?weit(v):Math.abs(v.s[0]-P.s); if(e<m){ m=e; b=v; } } return b; };
     P.decide=(w,clock)=>{ const N=P.T.g.length, ms=P.lm; if(N<50||P.hub>0||ms<ruhe||(sw.art==='V'&&sw.q&&sw.q.t.some(t=>sw.f<t[1]))) return null; let best=null;
       for(const o of Z){ if(!reach(o.k)) continue; const bahn=wahl(o.k), i=N-1-Math.max(0,Math.round((L.rt-L.js-o.sl)*HZ)+bahn.s.length-2); look(P.T.g,P.T.d,i);
         /* sieht die ganze Ecke und nimmt die beste Stelle darin, die eigene Hand streut ein paar mm */
@@ -97,7 +99,8 @@ window.__mkStuermer=function(J){
     /* war er reingelegt, lernt er aus dieser Situation doppelt */
     const res=P.result; P.result=goal=>{ if(!goal&&P.imp.length) for(let k=0;k<3;k++) P.imp.push(P.imp[P.imp.length-1]); res(goal); };
     /* echte Bahn, an Start und Ziel angepasst: p in mm, 60 Bilder/s, t = Tipper darin */
-    P.path=pl=>{ const c=pl.bahn.s, n=c.length-1; return {t:pl.bahn.t,p:c.map((v,i)=>{ const u=i/n; return v+(P.s-c[0])*(1-u)**2+(pl.x-c[n])*u*u*(3-2*u); })}; };
+    P.path=pl=>{ if(NI){ const v=pl.bahn, n=v.b.length-1, x=pl.x-v.dr, zieh=(a,von,auf)=>a.map((q,i)=>{ const u=i/n; return q+(von-a[0])*(1-u)**2+(auf-a[n])*u*u*(3-2*u); }); return {t:[],p:zieh(v.b,P.b,x),s:zieh(v.s,P.s,v.s[n]+(x-v.b[n])),dr:v.dr}; }
+      const c=pl.bahn.s, n=c.length-1; return {t:pl.bahn.t,p:c.map((v,i)=>{ const u=i/n; return v+(P.s-c[0])*(1-u)**2+(pl.x-c[n])*u*u*(3-2*u); })}; };
     return P; }
   /* ---- Speichern (nur der Unterschied zur Basis, 3 Stellen) ---- */
   const pack=M=>({v:J.ver,seen:M.seen,shots:M.shots,rounds:M.rounds,D:KEYS.map(k=>Array.from(M.W[k],(v,i)=>Math.round((v-base[k][i])*1000)))});
