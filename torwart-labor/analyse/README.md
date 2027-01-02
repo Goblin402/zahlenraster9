@@ -27,3 +27,5 @@
 - Nico als Schütze (`finale/nicobot.py` → `stuermer/nico.json`): Fuß `s` und Ball `b` getrennt (Ball rollt 0,43-mal so weit), `dr` = Abdrift bis zum Tor. Stufe 4 in `stbrain.js`, Gedächtnis `tstr_hirnN`. Test: `LV=4 NET=tonyhirn.json node ts3.js "" TonyTW`.
 - Kurze Rhythmen: `RHY.kette()` in `rhyshare.js` hängt beim Spielen passende echte Stücke an (gleicher Ordner, sonst Auswahl, sonst irgendeiner), immer 15 s. Im Export steht die Kette im Ereignis `rhythm` unter `teile` (`ab` = ms im Versuch, `von` = ms im Original).
 - `finale/anpass.js`: Simulation zur Frage, ob sich Profi-Rhythmen an den Schützen anpassen können, indem aus mehreren echten Ketten die beste gewählt wird (noch nicht eingebaut).
+- Nicos Tipper (`nico-2`): Der Ball rollt frei 5–7 cm zur Seite, der Fuß setzt neu auf. `Z.T` = Tipper und sofort zurück Richtung Mitte, `V` = Tipper, zurück, weiterpendeln. Früher übersehen, weil nur nach „Fuß fährt, Ball steht“ gesucht wurde.
+- Schussbild in `scene3d.js`: kurze Schüsse sind nur ein Kurbler (Fuß bleibt am Ball), erst bei weiten Wegen überholt der Fuß den Ball. Werte aus `finale/mitte.py`.

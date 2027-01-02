@@ -73,18 +73,18 @@ window.__mkStuermer=function(J){
      Vor vielen Schuessen laeuft ein echter Vorlauf (Tipp, Tipp, Schuss). Geschossen wird auf einer seiner echten Bahnen
      in eine seiner drei Zonen; er schaut, was bei Ankunft frei sein wird, nicht was gerade frei ist. */
   function tony(M,TD,lv=3){ const NI=!!TD.H[0].b, P=player(M,lv), L=P.L, R=Math.random, q=(a,f)=>{ const s=Float32Array.from(a).sort(); return s[Math.floor(cl(f,0,1)*(s.length-1))]; }, KT=kern(L.hand);
-    const Z=(NI?[['L','L',1],['R','R',1],['M','M',.9]]:[['L','L',1],['R','R',1],['G','R',.8],['M','M',.85]]).map(([k,n,f])=>{ const z=TD.Z[k], b=[]; XB.forEach((x,j)=>{ if(Math.abs(x-z.x)<z.sd*1.5+1) b.push(j); }); return {k,n,z,b,sl:slideT(z.x),f}; });
-    const zahl={L:6*TD.Z.L.anteil,R:6*TD.Z.R.anteil,M:6*TD.Z.M.anteil}, anteil=n=>zahl[n]/(zahl.L+zahl.R+zahl.M), sw={q:null,i0:0,t0:0,off:0,art:'H'}; let vAt=0, heiss=-1, ruhe=0;
+    const Z=(NI?[['L','L',1],['R','R',1],['M','M',.9],['T','M',.9]]:[['L','L',1],['R','R',1],['G','R',.8],['M','M',.85]]).map(([k,n,f])=>{ const z=TD.Z[k], b=[]; XB.forEach((x,j)=>{ if(Math.abs(x-z.x)<z.sd*1.5+1) b.push(j); }); return {k,n,z,b,sl:slideT(z.x),f,q:k==='T'?'T':n}; });      // T = Nico: Tipper zur Seite, sofort zurueck Richtung Mitte und Schuss
+    const zahl={L:6*TD.Z.L.anteil,R:6*TD.Z.R.anteil,M:6*TD.Z.M.anteil,T:NI?6*TD.Z.T.anteil:0}, anteil=n=>zahl[n]/(zahl.L+zahl.R+zahl.M+zahl.T), sw={q:null,i0:0,t0:0,off:0,art:'H'}; let vAt=0, heiss=-1, ruhe=0;
     P.s=0; P.b=0; P.v=0; P.hub=0; P.tipps=0;
     const setze=(ms,o,i,art)=>{ sw.q=o; sw.i0=i; sw.t0=ms; sw.off=P.s-o.s[i]; if(NI) sw.ob=P.b-o.b[i]; sw.art=art; sw.f=i; }, frei=(o,i)=>!o.t.some(t=>i>=t[0]-3&&i<=t[1]+2);
     const next=ms=>{ const NV=NI?400:50; for(let k=0;k<NV;k++){ const h=TD.H[Math.floor(R()*TD.H.length)], i=Math.floor(R()*Math.max(1,h.s.length-60)); if(k>NV-4||(frei(h,i)&&Math.abs(h.s[i]-P.s)<7&&(h.s[i+2]-h.s[i])*P.v>=0)) return setze(ms,h,i,'H'); } };
     /* Bewegung bis zum Schuss; P.hub = Fuss hebt sich (0..1), P.tipps zaehlt jedes Aufsetzen */
-    P.swing=(ms,w)=>{ if(!sw.q) next(ms); let f=sw.i0+(ms-sw.t0)*HZ/1000; if(f>=sw.q.s.length-1){ if(sw.art==='V'){ heiss=ms+520; vAt=w+(R()<.35?.1+R()*.5:1.5+2*-Math.log(1-R())); } next(ms); f=sw.i0; }
-      if(TD.V.length&&sw.art==='H'&&w>=vAt&&frei(sw.q,Math.floor(f))&&Math.abs(P.s)<34){ const v=TD.V[Math.floor(R()*TD.V.length)]; setze(ms,v,0,'V'); f=0; }
+    P.swing=(ms,w)=>{ if(!sw.q) next(ms); let f=sw.i0+(ms-sw.t0)*HZ/1000; if(f>=sw.q.s.length-1){ if(sw.art==='V'){ heiss=ms+520; vAt=NI?1e9:w+(R()<.35?.1+R()*.5:1.5+2*-Math.log(1-R())); } next(ms); f=sw.i0; }
+      if(TD.V.length&&sw.art==='H'&&w>=vAt&&frei(sw.q,Math.floor(f))&&(NI||Math.abs(P.s)<34)){ const v=NI?TD.V.find(v=>weit(v)<18&&P.v*Math.sign(v.s[6]-v.s[0])>-420):TD.V[Math.floor(R()*TD.V.length)]; if(v){ setze(ms,v,0,'V'); f=0; } }
       P.hub=0; for(const t of sw.q.t){ if(sw.f<t[1]&&f>=t[1]){ P.tipps++; ruhe=ms+45; } if(f>t[0]-1&&f<t[1]) P.hub=Math.max(P.hub,Math.sin(Math.PI*cl((f-t[0]+1)/(t[1]-t[0]+1),0,1))); } sw.f=f;
       const s=at(sw.q.s,f)+sw.off*Math.exp(-(ms-sw.t0)/110), dt=Math.max(1,ms-(P.lm||ms-16)); P.v=(s-P.s)/dt*1000; P.s=s; P.lm=ms; if(!NI) return s; P.b=at(sw.q.b,f)+sw.ob*Math.exp(-(ms-sw.t0)/110); return P.b; };
     P.still=(ms,s)=>{ P.s=s; P.b=s; P.v=0; P.lm=ms; P.hub=0; sw.q=null; heiss=-1; };
-    P.ready=()=>{ P.mw=Math.min(9,1.5-2.5*Math.log(1-R())); vAt=P.mw*(.7+.8*R()); }; P.ready();
+    P.ready=()=>{ P.mw=Math.min(9,1.5-2.5*Math.log(1-R())); vAt=NI&&R()>(TD.vp||.25)?1e9:P.mw*(.7+.8*R()); }; P.ready();
     /* Nico schiesst aus dem Pendeln heraus: nur wenn Fuss und Ball dort sind, wo eine echte Bahn beginnt */
     const weit=v=>Math.abs(v.s[0]-P.s)+Math.abs(v.b[0]-P.b), reach=k=>NI?TD.Z[k].v.some(v=>weit(v)<16&&P.v*Math.sign(v.s[v.s.length-1]-v.s[0])>-420):k==='L'?P.s>-48&&P.s<30&&P.v<60:k==='R'?P.s<-14&&P.v<120:k==='G'?P.s>-13&&P.s<30:true;
     const wahl=k=>{ let b=null, m=1e9; for(const v of TD.Z[k].v){ const e=NI?weit(v):Math.abs(v.s[0]-P.s); if(e<m){ m=e; b=v; } } return b; };
@@ -92,14 +92,14 @@ window.__mkStuermer=function(J){
       for(const o of Z){ if(!reach(o.k)) continue; const bahn=wahl(o.k), i=N-1-Math.max(0,Math.round((L.rt-L.js-o.sl)*HZ)+bahn.s.length-2); look(P.T.g,P.T.d,i);
         /* sieht die ganze Ecke und nimmt die beste Stelle darin, die eigene Hand streut ein paar mm */
         let p=-1, jj=0; const c0=Math.max(0,o.b[0]-2), c1=Math.min(NB-1,o.b[o.b.length-1]+2); for(let j=c0;j<=c1;j++) P.r[j]=(L.mb?L.mb*fwd(base,feats(XB[j],null,fx)):0)+(1-L.mb)*fwd(M.W,feats(XB[j],P.cx[N-1],fx));
-        for(const j of o.b){ let v=0; for(let u=c0;u<=c1;u++) v+=KT[j][u]*P.r[u]; if(v>p){ p=v; jj=j; } } p=.45+(p-.45)*o.f; const v=p+L.mix*(o.z.anteil-anteil(o.n)); if(!best||v>best.v) best={o,p,v,bahn,j:jj}; }
+        for(const j of o.b){ let v=0; for(let u=c0;u<=c1;u++) v+=KT[j][u]*P.r[u]; if(v>p){ p=v; jj=j; } } p=.45+(p-.45)*o.f; const v=p+L.mix*(o.z.anteil-anteil(o.q)); if(!best||v>best.v) best={o,p,v,bahn,j:jj}; }
       if(!best) return null; P.rec.push(best.v); if(P.rec.length>1200) P.rec.shift();
       if(w<clock-.6){ if(w<P.mw*.75||P.rec.length<40||best.v<q(P.rec,(ms<heiss?L.qv:L.qs)*Math.max(0,1-(w/clock)**2))) return null; }
-      const x=cl(XB[best.j]+cl(gauss(),-2.2,2.2)*L.hand,-91,91); P.imp.push(N-1); P.last=XB[best.j]; for(const k in zahl) zahl[k]*=.9; zahl[best.o.n]++; M.shots++; return {x,want:XB[best.j],p:best.p,zone:best.o.n,bahn:best.bahn,nachTipp:ms<heiss,delay:Math.max(0,L.js*(1+gauss()))}; };
+      const x=cl(XB[best.j]+cl(gauss(),-2.2,2.2)*L.hand,-91,91); P.imp.push(N-1); P.last=XB[best.j]; for(const k in zahl) zahl[k]*=.9; zahl[best.o.q]++; M.shots++; return {x,want:XB[best.j],p:best.p,zone:best.o.n,bahn:best.bahn,nachTipp:ms<heiss,delay:Math.max(0,L.js*(1+gauss()))}; };
     /* war er reingelegt, lernt er aus dieser Situation doppelt */
     const res=P.result; P.result=goal=>{ if(!goal&&P.imp.length) for(let k=0;k<3;k++) P.imp.push(P.imp[P.imp.length-1]); res(goal); };
     /* echte Bahn, an Start und Ziel angepasst: p in mm, 60 Bilder/s, t = Tipper darin */
-    P.path=pl=>{ if(NI){ const v=pl.bahn, n=v.b.length-1, x=pl.x-v.dr, zieh=(a,von,auf)=>a.map((q,i)=>{ const u=i/n; return q+(von-a[0])*(1-u)**2+(auf-a[n])*u*u*(3-2*u); }); return {t:[],p:zieh(v.b,P.b,x),s:zieh(v.s,P.s,v.s[n]+(x-v.b[n])),dr:v.dr}; }
+    P.path=pl=>{ if(NI){ const v=pl.bahn, n=v.b.length-1, x=pl.x-v.dr, zieh=(a,von,auf)=>a.map((q,i)=>{ const u=i/n; return q+(von-a[0])*(1-u)**2+(auf-a[n])*u*u*(3-2*u); }); return {t:v.t,p:zieh(v.b,P.b,x),s:zieh(v.s,P.s,v.s[n]+(x-v.b[n])),dr:v.dr}; }
       const c=pl.bahn.s, n=c.length-1; return {t:pl.bahn.t,p:c.map((v,i)=>{ const u=i/n; return v+(P.s-c[0])*(1-u)**2+(pl.x-c[n])*u*u*(3-2*u); })}; };
     return P; }
   /* ---- Speichern (nur der Unterschied zur Basis, 3 Stellen) ---- */

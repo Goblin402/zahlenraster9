@@ -109,11 +109,16 @@ function shooter(dt){
   if(p==='slide'){
     if(V.phase!=='slide'){ V.el=0; V.T=Math.max(.02,window.__slideT?__slideT(Math.abs(ball.targetX-ball.slideFrom)):Math.abs(ball.targetX-ball.slideFrom)/sidePx()); V.sgn=Math.sign(ball.targetX-ball.slideFrom)||1; }
     // Ablauf wie im 240er-Video: Fuss rollt ueber den Ball auf die Zielseite, loest sich, Ball rollt allein weiter und etwas zur Stange zurueck, dann Umdrehung und Treffer
-    V.el+=dt; const ts=Math.min(.06,V.T), pk=Math.max(.3,(V.T-ts)/V.T), u=cl(V.el/V.T,0,1), lang=cl((V.T-.06)/.1,0,1), LM=32*cl(V.T/.16,.35,1), ro=.55*pk;
+    /* Kurze Schuesse (Mitte) sind nur ein Kurbler: der Fuss bleibt am Ball und dreht, er faehrt nicht um ihn herum. Je weiter der Ball nach aussen rollt, desto mehr
+       ueberholt ihn der Fuss. Gemessen am Finale Spredeman - Wohlgemuth: Mitte Fuss hoechstens gut 1 cm voraus, Ball rollt 3-4 mm zurueck; aussen 27 mm und 12-14 mm.
+       Hat der Schuss eine lange echte Bahn (Ausholen, Tipper), beginnt das erst beim eigentlichen Rollen. */
+    V.el+=dt; const bahn=!!window.__bahn, TR=bahn?Math.min(V.T,.15):V.T, el=V.el-(V.T-TR), ts=Math.min(.06,TR), pk=Math.max(.3,(TR-ts)/TR), u=cl(el/TR,0,1), ro=.55*pk;
+    const weg=bahn?Math.abs(mmx(ball.targetX))*1.15:Math.abs(mmx(ball.targetX)-mmx(ball.slideFrom)), k0=cl((weg-35)/45,0,1), aus=k0*k0*(3-2*k0), lang=.2*cl(weg/30,0,1)+.8*aus, LM=(7+25*aus)*cl(weg/20,.15,1);
+    if(bahn) V.sgn=Math.sign(window.__bahn)||1;
     V.sx=bx+V.sgn*LM*(u<ro?eas(u/ro):u<pk?1:1-eas((u-pk)/(1-pk)));
     V.zb=ZPIN+17*lang*eas(cl((u-.35)/.65,0,1)); V.hit=.557-.24*lang;
-    const A=PIN-.36*lang*eas(cl((u-ro)/(pk-ro),0,1));
-    V.ang=A+(2*Math.PI+V.hit-A)*Math.pow(cl((V.el-(V.T-ts))/ts,0,1),1.25); V.tHit=0; V.hitX=mmx(ball.targetX); if(window.__fuss!=null) V.sx=V.hitX=window.__fuss;
+    const A=PIN+.55*(window.__hub||0)-.36*lang*eas(cl((u-ro)/(pk-ro),0,1));
+    V.ang=A+(2*Math.PI+V.hit-A)*Math.pow(cl((el-(TR-ts))/ts,0,1),1.25); V.tHit=0; V.hitX=mmx(ball.targetX); if(window.__fuss!=null) V.sx=V.hitX=window.__fuss;
   } else if(p==='idle'||p==='hold'){ V.zb=ZPIN; V.ang=PIN+.55*(window.__hub||0); V.sx=window.__fuss!=null?window.__fuss:bx; V.tHit=9; }          // __fuss: Nico, Fuss und Ball getrennt          // __hub: Fuss kurz vom Ball (Tipp)
   else { V.tHit+=dt; const f=cl(V.tHit/.035,0,1), b=eas(cl((V.tHit-.5)/.4,0,1)); V.ang=2*Math.PI+(V.hit+.52*f)*(1-b)+PIN*b; 
     const s=V.sim;
