@@ -35,7 +35,7 @@
 - `fuenfer-labor.html`, eigene Seite ohne TFoos-Datei, gebaut mit `build_fuenfer.py`. Quellen in `fuenfer/`: `fkern.js` (Physik, Regeln, Bots, läuft in Node), `fszene.js` (3D), `fspiel.js` (Ablauf, Steuerung, Auswertung), `kopf.html`.
 - Daten: `tr5.py` → `trk5.py` (beide Fünferreihen aus der Finalaufnahme) → `pass5b.py` (Pässe) → `bes5.py` (Ballbesitze) → `lib5.py` → `pack5.py` → `lib5.json` (120 Besitze, 423 s, 37 klare Pässe, 31 kamen vorbei). Passseite immer gespiegelt auf +.
 - Verteidiger sucht laufend das echte Stück, das zu Ballort und Reihe passt (`Abwehr`), und gewichtet deine Gewohnheiten (`Merk`). Passgeber (`Passer`) hängt echte Stücke aneinander und endet mit einem echten Anlauf.
-- Ball liegt seitlich neben der Puppe (im Finale 33 mm), geschoben wird mit der Fußseite. Dreierreihe fängt jeden unberührten Pass. Regeln nach ITSF 19.1 (vereinfacht: liegender Ball, gleiche Puppe, drei Banden).
-- Test: `node sim.js 300`, `node sim2.js [m]`, `tf7.py`/`tf8.py` (ganze Runden im Browser). Export `tfoos-fuenfer/1`.
+- Seit 2.0 (2.1.2027): Fuß ist ein räumlicher Körper (`nah`, `fuesse`), Joystick links schiebt und kippt die ganze Fünferreihe, rechts die Dreierreihe. Härte = Fußtempo mal Druckpunkt (Tiefe hinter der Stange), Richtung = Reibung mit der seitlich gezogenen Stange (Brush). Klemmen vorn und hinten möglich. Eigenes Passsystem ist der normale Brush; Tonys System ist in Deutschland unüblich und bleibt nur beim Bot Tony.
+- Test: `node sim3.js 150` (künstlicher Daumen), `node tk.js` (Klemmen, Härtetabelle, Chaos), `tf7.py` (ganze Runden), `tf11.py` (echte Touch-Eingaben mit Bildern). Export `tfoos-fuenfer/1`.
 - **Ballbesitz-Uhr:** steht nur in `uhr.txt` (15). Für die neue Regel 12 eintragen und `baue.sh` laufen lassen, gilt dann für alle drei Labore.
 - Gummifuge: `FUGE` in `puppe.js`, 4,3 mm, nur Optik.

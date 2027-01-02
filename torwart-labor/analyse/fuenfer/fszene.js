@@ -4,7 +4,7 @@
    ===================================================================== */
 window.FSZENE=(function(){
 'use strict';
-const T=THREE, cl=(v,a,b)=>v<a?a:v>b?b:v, MY=y=>y-600; let S,cam,ren,ball,linie=[],spur,spurN=0,ring; const ST=[], V={blick:0};
+const T=THREE, cl=(v,a,b)=>v<a?a:v>b?b:v, MY=y=>y-600; let S,cam,ren,ball,linie=[],spur,spurN=0,geist; const ST=[], V={blick:0};
 const mat=(c,o)=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.05},o||{}));
 function add(geo,m,x,y,z,sh){ const e=new T.Mesh(geo,m); e.position.set(x,y,z); e.castShadow=sh!==0; e.receiveShadow=true; S.add(e); return e; }
 function feld(){ const k=document.createElement('canvas'), q=1.5; k.width=1200*q; k.height=680*q; const g=k.getContext('2d'), X=y=>y*q, Z=x=>(x+340)*q; const gr=g.createLinearGradient(0,0,k.width,0); gr.addColorStop(0,'#2c6a50'); gr.addColorStop(.5,'#33755a'); gr.addColorStop(1,'#2c6a50'); g.fillStyle=gr; g.fillRect(0,0,k.width,k.height);
@@ -21,29 +21,33 @@ function bau(cv,R){
     const P=PUPPE(...(me?[0x2fa84a,0x14642c,1]:[0x2b3037,0x0c0e11,1])), M=P.children.map(c=>{ const m=new T.InstancedMesh(c.geometry,c.material,r.o.length); m.castShadow=c.castShadow; m.receiveShadow=true; m.frustumCulled=false; S.add(m); return m; });
     const b=[]; const auss=r.o.length===5?26:r.o.length===3?27:-28; [-1,1].forEach(s=>{ const e=add(new T.CylinderGeometry(13.5,13.5,r.o.length===2?23:24,20),mat(0x141414,{roughness:.8}),x,84,0); e.rotation.x=Math.PI/2; b.push([e,s*(Math.abs(r.o[0])+Math.abs(auss))]); });
     ST[i]={r,x,me,M,b,gr,ang:0}; });
-  ball=new T.Mesh(new T.SphereGeometry(17.5,32,22),mat(0xf6f1e8,{roughness:.42})); ball.castShadow=true; S.add(ball);
+  ball=new T.Mesh(new T.SphereGeometry(17.5,32,22),mat(0xf6f1e8,{roughness:.42})); ball.castShadow=true; S.add(ball); geist=new T.Mesh(new T.SphereGeometry(17.5,24,16),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.3,depthTest:false,depthWrite:false})); geist.renderOrder=6; S.add(geist);   // schimmert durch, wenn Stange oder Puppe den Ball verdeckt
+
   for(let i=0;i<2;i++){ const l=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xffd83a,transparent:true,opacity:.7,depthWrite:false})); l.visible=false; l.renderOrder=4; S.add(l); linie.push(l); }
   spur=[]; for(let i=0;i<70;i++){ const l=new T.Mesh(new T.CircleGeometry(4,10),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false})); l.rotation.x=-Math.PI/2; l.renderOrder=3; S.add(l); spur.push(l); } }
 /* Kamera: alle Eckpunkte des Spielfeldausschnitts passen zwischen Kopfzeile und Schieber */
-const ECK=[[345,0,-340],[872,0,-340],[345,0,345],[872,0,345],[345,115,-340],[872,115,-340],[375,84,-260],[825,110,-260]];
+const ECK=[[345,0,-340],[872,0,-340],[352,0,345],[903,0,345],[345,115,-340],[872,115,-340],[375,84,-260],[825,110,-260]];
 const SICHT=[{el:60,az:0},{el:76,az:0},{el:50,az:0}];
-function groesse(w,h,oben,unten){ const d=Math.min(2,devicePixelRatio||1); ren.setPixelRatio(1); ren.setSize(Math.round(w*d),Math.round(h*d),false); cam.aspect=w/h; const v=SICHT[V.blick]||SICHT[0], r=Math.PI/180, D=1900, t=[8,0,0], P=ECK.map(q=>new T.Vector3(MY(q[0]),q[1],q[2])); let f=30;
+function groesse(w,h,oben,unten){ const d=Math.min(2,devicePixelRatio||1); ren.setPixelRatio(1); ren.setSize(Math.round(w*d),Math.round(h*d),false); cam.aspect=w/h; const v=SICHT[V.blick]||SICHT[0], r=Math.PI/180, D=1900, t=[8,0,0], P=ECK.map(q=>new T.Vector3(MY(q[0])+.3*q[1],q[1],q[2])); let f=30;
   const y1=1-2*oben/h, y0=-1+2*unten/h, my=(y0+y1)/2, hy=(y1-y0)/2; for(let k=0;k<22;k++){ cam.position.set(t[0]+Math.sin(v.az*r)*Math.cos(v.el*r)*D,t[1]+Math.sin(v.el*r)*D,t[2]+Math.cos(v.az*r)*Math.cos(v.el*r)*D); cam.lookAt(...t); cam.fov=f; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    let a=9,b=-9,c=9,d2=-9; P.forEach(q=>{ const n=q.clone().project(cam); a=Math.min(a,n.x); b=Math.max(b,n.x); c=Math.min(c,n.y); d2=Math.max(d2,n.y); }); const m=cam.matrixWorld.elements, H=Math.tan(f*r/2)*D, dx=(a+b)/2, dy=(c+d2)/2-my; for(let i=0;i<3;i++) t[i]+=m[i]*dx*H*cam.aspect+m[4+i]*dy*H; f=2*Math.atan(Math.tan(f*r/2)*Math.max((b-a)/2/.985,(d2-c)/2/hy))/r; } }
+    let a=9,b=-9,c=9,d2=-9; P.forEach(q=>{ const n=q.clone().project(cam); a=Math.min(a,n.x); b=Math.max(b,n.x); c=Math.min(c,n.y); d2=Math.max(d2,n.y); }); const m=cam.matrixWorld.elements, H=Math.tan(f*r/2)*D, dx=(a+b)/2, dy=(c+d2)/2-my; for(let i=0;i<3;i++) t[i]+=m[i]*dx*H*cam.aspect+m[4+i]*dy*H; f=2*Math.atan(Math.tan(f*r/2)*Math.max((b-a)/2/.985,(d2-c)/2/hy))/r; }
+  /* Blick leicht von links, ohne den Tisch zu drehen: Hoehe wandert nach rechts, so sieht man den Ball hinter der eigenen Stange */
+  const Sh=new T.Matrix4().set(1,.3,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1), Vi=cam.matrixWorld.clone(), Vw=cam.matrixWorldInverse.copy(Vi).invert().clone(); cam.projectionMatrix.multiply(Vw).multiply(Sh).multiply(Vi); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
 const O=new T.Object3D(), A=new T.Object3D(); A.add(O);
 function stange(i,x,ang){ const s=ST[i]; if(!s) return; s.r.o.forEach((o,k)=>{ A.position.set(s.x,84,x+o); A.rotation.y=s.me?Math.PI/2:-Math.PI/2; O.rotation.x=ang; A.updateMatrixWorld(true); s.M.forEach((m,j)=>m.setMatrixAt(k,O.matrixWorld)); }); s.M.forEach(m=>m.instanceMatrix.needsUpdate=true); s.b.forEach(([e,o])=>e.position.z=x+o); s.gr.position.z=(s.me?1:-1)*505+x; }
 function strich(l,x0,y0,x1,y1,c){ const dx=MY(y1)-MY(y0), dz=x1-x0, L=Math.hypot(dx,dz); l.visible=L>1; l.position.set((MY(y0)+MY(y1))/2,3,(x0+x1)/2); l.scale.set(L,1,5); l.rotation.y=-Math.atan2(dz,dx); l.material.color.setHex(c); }
 /* Winkel je Stange: 0 = steht, minus = Fuss nach vorn */
 let tl=0; const roll=new T.Quaternion(), ax=new T.Vector3();
 function bild(g,o){ const t=g.t, dt=cl(t-tl,0,.05); tl=t; const b=g.b, W=(a,z,s)=>a+(z-a)*(1-Math.exp(-dt*s));
-  for(let i=1;i<7;i++){ const s=ST[i], r=g.R[i]; let z=0, k=22; const mein=i===3&&b.st==='reihe', sein=i===4&&b.st==='bot';
-    if(mein) z=-.42; if(sein) z=b.y<675?-.42:.42; if(i===3&&b.st==='reihe'&&g.unter>=0&&g.unter<4&&g.unter>0) z=-1.05; if(i===5||i===2){ const w=(i===5&&(b.st==='reihe'||(b.st==='frei'&&g.pass&&g.pass.rein&&g.pass.team===0)))||(i===2&&(b.st==='bot'||(b.st==='frei'&&g.pass&&g.pass.rein&&g.pass.team===1))); z=w?.75:0; k=9; if(b.st==='fang'&&g.fa.q===r){ z=-.5; k=26; } if(b.st==='hat'&&g.hat===i) z=-.45; }
+  for(let i=1;i<7;i++){ const s=ST[i], r=g.R[i]; let z=0, k=22; const sein=i===4&&b.st==='bot';
+    if(sein) z=b.y<675?-.42:.42; if(i===5||i===2){ const w=(i===5&&(b.st==='reihe'||(b.st==='frei'&&g.pass&&g.pass.rein&&g.pass.team===0)))||(i===2&&(b.st==='bot'||(b.st==='frei'&&g.pass&&g.pass.rein&&g.pass.team===1))); z=w?.75:0; k=9; if(b.st==='fang'&&g.fa.q===r){ z=-.5; k=26; } if(b.st==='hat'&&g.hat===i) z=-.45; }
     if(b.st==='hat'&&g.hat===i) z=b.y*(s.me?1:-1)>r.y*(s.me?1:-1)?-.45:.45;
-    s.ang=W(s.ang,z,k); let a=s.ang; const d=t-r.kick; if(d>=-.05&&d<.34){ if(i===3&&g.sw){ const u=cl((t-r.kick+.06)/(g.sw.t-r.kick+.06),0,1); a=u<.5?-.42+1.5*u*2:1.08-1.5*(u-.5)*2; } else { const q=i===3?d-.028:d; a=q<.05?-.3-1.25*q/.05:-1.55+1.55*cl((q-.05)/.24,0,1); } s.ang=a; }
+    if(i===3){ stange(3,r.x,-r.a); continue; }                                   // meine Fuenferreihe: genau der Winkel aus dem Spiel
+    s.ang=W(s.ang,z,k); let a=s.ang; const d=t-r.kick; if(d>=-.05&&d<.34&&i===4){ a=d<.05?-.3-1.25*d/.05:-1.55+1.55*cl((d-.05)/.24,0,1); s.ang=a; }
     stange(i,r.x,a); }
-  const bx=MY(b.y), bz=b.x, mx=bx-ball.position.x, mz=bz-ball.position.z, L=Math.hypot(mx,mz); ball.visible=b.st!=='aus'||o.zeig; if(L>.01&&L<300){ ax.set(mz/L,0,-mx/L); roll.setFromAxisAngle(ax,L/17.5); ball.quaternion.premultiply(roll); } ball.position.set(bx,17.5,bz);
+  const bx=MY(b.y), bz=b.x, mx=bx-ball.position.x, mz=bz-ball.position.z, L=Math.hypot(mx,mz); ball.visible=b.st!=='aus'||o.zeig; if(L>.01&&L<300){ ax.set(mz/L,0,-mx/L); roll.setFromAxisAngle(ax,L/17.5); ball.quaternion.premultiply(roll); } ball.position.set(bx,17.5,bz); geist.position.copy(ball.position); geist.visible=ball.visible;
   /* Hilfslinie */
-  const p=o.linie&&b.st==='reihe'&&!g.sw?g.plan():null; linie.forEach(l=>l.visible=false); if(p&&Math.abs(b.vx)>35&&!g.sperre(p.k)){ const c=p.geht?0xffd83a:0x8a949e, m=322.5; if(Math.abs(p.xr)<=m) strich(linie[0],p.x,b.y,p.xr,675,c); else { const s=Math.sign(p.xr), u=(s*m-p.x)/(p.xr-p.x||1), yw=b.y+(675-b.y)*u; strich(linie[0],p.x,b.y,s*m,yw,c); strich(linie[1],s*m,yw,p.xq,675,c); } }
+  const p=o.linie&&b.st==='reihe'?g.plan():null; linie.forEach(l=>l.visible=false); if(p){ const c=p.geht?0xffd83a:0x8a949e, m=322.5; if(Math.abs(p.xr)<=m) strich(linie[0],p.x,b.y,p.xr,675,c); else { const s=Math.sign(p.xr), u=(s*m-p.x)/(p.xr-p.x||1), yw=b.y+(675-b.y)*u; strich(linie[0],p.x,b.y,s*m,yw,c); strich(linie[1],s*m,yw,p.xq,675,c); } }
   if((b.st==='frei'||b.st==='fang')&&g.pass){ const q=spur[spurN++%spur.length]; q.position.set(bx,2+spurN%7*.05,bz); q.material.opacity=.75; q.material.color.setHex(g.pass.team?0xff8585:0x9dff8a); } spur.forEach(q=>{ if(q.material.opacity>0) q.material.opacity=Math.max(0,q.material.opacity-dt*.55); q.visible=q.material.opacity>.02; });
   ren.render(S,cam); }
 return {bau,bild,groesse,V,get cam(){ return cam; },get ren(){ return ren; },weg:()=>spur.forEach(q=>q.material.opacity=0),SICHT};
