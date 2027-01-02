@@ -52,6 +52,7 @@ function build(){
   Object.assign(k.shadow.camera,{left:-420,right:420,top:420,bottom:-420,near:50,far:1400}); k.shadow.radius=3; k.shadow.bias=-.0006; k.shadow.normalBias=2.5; S.add(k);
   pitch(); const tor=new T.Group(); S=tor; goal(); S=scene; tor.position.z=ZT; S.add(tor); const wall=mat(0xd9dcd8,{roughness:.8}), top=mat(0x23272d,{roughness:.6});
   [-1,1].forEach(q=>{ add(new T.BoxGeometry(26,130,806),wall,q*353,57,377); add(new T.BoxGeometry(46,8,806),top,q*363,124,377); add(new T.BoxGeometry(231,130,26),wall,q*224.5,57,ZT-13); });
+  [-1,1].forEach(q=>{ FUGE(S,q*340,ZT,q*340,760,-q,0); FUGE(S,q*109,ZT,q*340,ZT,0,1); });                 // Gummifuge rundum bis ans Tor
   const st=steel(); [ZG,ZD,ZS].forEach(z=>{ add(new T.CylinderGeometry(8,8,960,22),st,0,84,z).rotation.z=Math.PI/2; });
   const G=[0x2fa84a,0x14642c,1], B=[0x2b3037,0x0c0e11,-1];          // Gruen schaut ins Feld, Schwarz zum Tor
   men.g=[man(...G)]; men.d=[man(...G),man(...G)]; men.s=[man(...B),man(...B),man(...B)];

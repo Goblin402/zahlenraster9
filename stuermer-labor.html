@@ -7837,6 +7837,13 @@ let G=null;
 /* farbe = Plastik, dunkel = Vertiefungen; vorn: +1 schaut ins Feld (+z), -1 zum Tor */
 return function(farbe,dunkel,vorn){ if(!G) G=teile(); const g=new T.Group(); [[G[0],farbe,.36],[G[1],dunkel,.6]].forEach(([geo,c,r])=>{ const m=new T.Mesh(geo,new T.MeshStandardMaterial({color:c,roughness:r,metalness:.04,side:T.DoubleSide})); m.castShadow=c===farbe; m.receiveShadow=true; if(vorn<0) m.rotation.y=Math.PI; g.add(m); }); return g; };
 })();
+/* =====================================================================
+   GUMMIFUGE (Colin, 2.1.2027): dunkelweisse Silikonfuge rund ums Feld bis zum Tor, 4,3 mm hoch und breit, rund ausgestrichen. Nur Optik.
+   FUGE(szene, x0,z0, x1,z1, nx,nz): von Punkt 0 nach 1 an der Wand entlang, n zeigt ins Feld.
+   ===================================================================== */
+window.FUGE=(function(){ const T=THREE, G=4.3; let M=null; const R=[]; for(let i=0;i<=8;i++){ const w=i/8*Math.PI/2, c=.35; const ka=1-Math.sin(w), kh=1-Math.cos(w), ga=1-i/8, gh=i/8; R.push([G*(c*ga+(1-c)*ka), G*(c*gh+(1-c)*kh)]); }   // zwischen gerader Kante und Hohlkehle
+  return function(S,x0,z0,x1,z1,nx,nz){ M=M||new T.MeshStandardMaterial({color:0xaeaa9c,roughness:.5,metalness:0,side:T.DoubleSide}); const P=[],I=[]; R.forEach(([a,h])=>P.push(x0+nx*a,h+.15,z0+nz*a,x1+nx*a,h+.15,z1+nz*a)); for(let i=0;i<R.length-1;i++){ const k=2*i; I.push(k,k+1,k+2,k+1,k+3,k+2); }
+    const g=new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute(P,3)); g.setIndex(I); g.computeVertexNormals(); const m=new T.Mesh(g,M); m.receiveShadow=true; S.add(m); return m; }; })();
 
 /* =====================================================================
    KICKER-SZENE in echten Millimetern (Torlinie z=0, Stangen alle 150 mm, Feld 680 breit)
@@ -7892,6 +7899,7 @@ function build(){
   Object.assign(k.shadow.camera,{left:-420,right:420,top:420,bottom:-420,near:50,far:1400}); k.shadow.radius=3; k.shadow.bias=-.0006; k.shadow.normalBias=2.5; S.add(k);
   pitch(); const tor=new T.Group(); S=tor; goal(); S=scene; tor.position.z=ZT; S.add(tor); const wall=mat(0xd9dcd8,{roughness:.8}), top=mat(0x23272d,{roughness:.6});
   [-1,1].forEach(q=>{ add(new T.BoxGeometry(26,130,806),wall,q*353,57,377); add(new T.BoxGeometry(46,8,806),top,q*363,124,377); add(new T.BoxGeometry(231,130,26),wall,q*224.5,57,ZT-13); });
+  [-1,1].forEach(q=>{ FUGE(S,q*340,ZT,q*340,760,-q,0); FUGE(S,q*109,ZT,q*340,ZT,0,1); });                 // Gummifuge rundum bis ans Tor
   const st=steel(); [ZG,ZD,ZS].forEach(z=>{ add(new T.CylinderGeometry(8,8,960,22),st,0,84,z).rotation.z=Math.PI/2; });
   const G=[0x2fa84a,0x14642c,1], B=[0x2b3037,0x0c0e11,-1];          // Gruen schaut ins Feld, Schwarz zum Tor
   men.g=[man(...G)]; men.d=[man(...G),man(...G)]; men.s=[man(...B),man(...B),man(...B)];
@@ -7996,6 +8004,7 @@ return Object.assign(V,{VIEWS,_t:{start,step,shooter,pose,pin(a,z){ PIN=a; ZPIN=
 
 </script>
 <script>
+window.UHR=15;   /* Ballbesitz-Uhr in s, gilt fuer alle Labore: uhr.txt */
 /* =====================================================================
    RHYTHMEN TEILEN (Labor + Editor): einzeln, Auswahl oder alle; als Link, Datei oder Code.
    Paket = mehrere TRH1-Codes untereinander. Link = Paket gepackt hinter #rp= (geht nie an einen Server).
@@ -8143,7 +8152,7 @@ window.KLANG=(()=>{
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&K.c) an(); });
   /* Probe ohne Lautsprecher: rechnet einen Klang fertig aus (fuer Tests) */
   async function probe(g,i,nass){ an(); const c=new OfflineAudioContext(1,48000,48000), n=netz(c,c.destination), s=c.createBufferSource(), v=c.createGain(); s.buffer=K.b[g][i]; const a=RAUM.nass[g]; if(nass!=null) RAUM.nass[g]=nass; leg(c,n,s,v,g); RAUM.nass[g]=a; s.start(); return Array.from((await c.startRendering()).getChannelData(0)); }
-  return {an,probe,RAUM,tipp:()=>{ try{ spiel('tipp',1); }catch(_){} },_:K};
+  return {an,probe,RAUM,tipp:()=>{ try{ spiel("tipp",1); }catch(_){} },ton:(g,l)=>{ try{ return spiel(g,l); }catch(_){ return false; } },_:K};
 })();
 
 /* =====================================================================
@@ -8267,7 +8276,7 @@ window.__TIPP={"hz":32000,"v":["EQHzAFEANwFPAVEBLgEvAUIBVgFnAXIBgAGNAZwBqgG5AcgB
    ===================================================================== */
 (function(){
 'use strict';
-const VER='stuermer-1.4', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
+const VER='stuermer-1.4', SHOTS=10, CLOCK=window.UHR||15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
 const B=window.__mkStuermer(window.__STUERMER), BT=window.__mkStuermer(window.__TONYHIRN);   // Tony hat ein eigenes Netz und merkt sich eigene Gewohnheiten
 const G_MIN=CX-77*UMM, G_MAX=CX+77*UMM, D_MIN=RDMIN, D_MAX=RDMAX;          // Torwart stoppt 14 mm vor dem Pfosten, gemessen am Turniertisch
 const $=id=>document.getElementById(id), mm=x=>(x-CX)/UMM, px=v=>CX+v*UMM, esc=RHY.esc;
@@ -8399,7 +8408,7 @@ const wissen=()=>{ const M=ST.M; return M.shots?'Er hat schon '+M.shots+'-mal au
 function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); return H.length<2?'':`<h3>Deine Runden ${ST.lv>2?'gegen':'auf'} ${B.LEV[ST.lv].name}</h3><div class="hb">${H.map(h=>`<div>${h.s}<i style="height:${4+h.s*4.6}px"></i></div>`).join('')}</div><p class="mu">Gehaltene Schüsse von 10, die neueste Runde steht rechts.</p>`; }
 const stufen=()=>`<div class="seg2" id="stLv">${B.LEV.map((l,i)=>`<button data-i="${i}" class="${i===ST.lv?'on':''}">${l.name}</button>`).join('')}</div>`;
 function bindLv(sh,again){ sh.querySelectorAll('#stLv button').forEach(b=>b.onclick=()=>{ ST.lv=+b.dataset.i; sv('lv',ST.lv); again(); }); }
-function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens 15 Sekunden pro Schuss.</p>
+function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens ${CLOCK} Sekunden pro Schuss.</p>
    <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber und Nico Wohlgemuth. Er schwingt und tippt wie im Spiel, schießt auf Tonys echten Bahnen und liest, wohin du gleich fährst. Mit Ton spielen!','Nachgebaut nach Nico Wohlgemuth, aus '+window.__NICO.schuesse+' echten Schüssen im Finale gegen Tony. Er pendelt schnell mit dem Fuß über dem Ball, der Ball rollt dabei nur knapp halb so weit mit. Manchmal tippt er den Ball zur Seite und holt ihn zurück. Geschossen wird mitten aus dem Pendeln oder direkt nach dem Tipper. Mit Ton spielen!'][ST.lv]}</p>
    <button class="eb pri go" id="stGo">Runde starten</button>${verlauf()}<h3>Sein Wissen über dich</h3><p>${wissen()}</p><div class="row2"><button class="eb" id="stShare">Runden teilen</button><button class="eb" id="stForget" ${ST.M.shots?'':'disabled'}>Wissen löschen</button></div>`;
   closeAll(); sh.classList.add('on'); bindLv(sh,showMenu); $('stGo').onclick=begin; $('stForget').onclick=vergiss; $('stShare').onclick=teilen; prep(); }

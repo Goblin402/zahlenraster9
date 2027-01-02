@@ -25,5 +25,5 @@ window.KLANG=(()=>{
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&K.c) an(); });
   /* Probe ohne Lautsprecher: rechnet einen Klang fertig aus (fuer Tests) */
   async function probe(g,i,nass){ an(); const c=new OfflineAudioContext(1,48000,48000), n=netz(c,c.destination), s=c.createBufferSource(), v=c.createGain(); s.buffer=K.b[g][i]; const a=RAUM.nass[g]; if(nass!=null) RAUM.nass[g]=nass; leg(c,n,s,v,g); RAUM.nass[g]=a; s.start(); return Array.from((await c.startRendering()).getChannelData(0)); }
-  return {an,probe,RAUM,tipp:()=>{ try{ spiel('tipp',1); }catch(_){} },_:K};
+  return {an,probe,RAUM,tipp:()=>{ try{ spiel("tipp",1); }catch(_){} },ton:(g,l)=>{ try{ return spiel(g,l); }catch(_){ return false; } },_:K};
 })();

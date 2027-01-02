@@ -68,3 +68,10 @@ let G=null;
 /* farbe = Plastik, dunkel = Vertiefungen; vorn: +1 schaut ins Feld (+z), -1 zum Tor */
 return function(farbe,dunkel,vorn){ if(!G) G=teile(); const g=new T.Group(); [[G[0],farbe,.36],[G[1],dunkel,.6]].forEach(([geo,c,r])=>{ const m=new T.Mesh(geo,new T.MeshStandardMaterial({color:c,roughness:r,metalness:.04,side:T.DoubleSide})); m.castShadow=c===farbe; m.receiveShadow=true; if(vorn<0) m.rotation.y=Math.PI; g.add(m); }); return g; };
 })();
+/* =====================================================================
+   GUMMIFUGE (Colin, 2.1.2027): dunkelweisse Silikonfuge rund ums Feld bis zum Tor, 4,3 mm hoch und breit, rund ausgestrichen. Nur Optik.
+   FUGE(szene, x0,z0, x1,z1, nx,nz): von Punkt 0 nach 1 an der Wand entlang, n zeigt ins Feld.
+   ===================================================================== */
+window.FUGE=(function(){ const T=THREE, G=4.3; let M=null; const R=[]; for(let i=0;i<=8;i++){ const w=i/8*Math.PI/2, c=.35; const ka=1-Math.sin(w), kh=1-Math.cos(w), ga=1-i/8, gh=i/8; R.push([G*(c*ga+(1-c)*ka), G*(c*gh+(1-c)*kh)]); }   // zwischen gerader Kante und Hohlkehle
+  return function(S,x0,z0,x1,z1,nx,nz){ M=M||new T.MeshStandardMaterial({color:0xaeaa9c,roughness:.5,metalness:0,side:T.DoubleSide}); const P=[],I=[]; R.forEach(([a,h])=>P.push(x0+nx*a,h+.15,z0+nz*a,x1+nx*a,h+.15,z1+nz*a)); for(let i=0;i<R.length-1;i++){ const k=2*i; I.push(k,k+1,k+2,k+1,k+3,k+2); }
+    const g=new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute(P,3)); g.setIndex(I); g.computeVertexNormals(); const m=new T.Mesh(g,M); m.receiveShadow=true; S.add(m); return m; }; })();

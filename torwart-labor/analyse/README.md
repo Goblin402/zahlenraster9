@@ -30,3 +30,12 @@
 - Nicos Tipper (`nico-2`): Der Ball rollt frei 5–7 cm zur Seite, der Fuß setzt neu auf. `Z.T` = Tipper und sofort zurück Richtung Mitte, `V` = Tipper, zurück, weiterpendeln. Früher übersehen, weil nur nach „Fuß fährt, Ball steht“ gesucht wurde.
 - Schussbild in `scene3d.js`: kurze Schüsse sind nur ein Kurbler (Fuß bleibt am Ball), erst bei weiten Wegen überholt der Fuß den Ball. Werte aus `finale/mitte.py`.
 - `adapt.js`: „Passt sich an“ im Rhythmus-Duell. Ab dem 4. Schuss 20 echte Ketten (von vorne oder mittendrin), gewählt wird unter den drei besten gegen die letzten 12 Schüsse; was nach einem Schuss wie dem letzten kam, zählt dreifach (erkennt Seitenwechsel). Export: `rhythm.adapt` (`w` = erwartete Torquote, `von` = Einstieg in ms). Test: `finale/anpass2.js`, im Spiel Dauer-rechts nach 3 s 68 → 42 %.
+
+## Fünfer-Labor (2.1.2027)
+- `fuenfer-labor.html`, eigene Seite ohne TFoos-Datei, gebaut mit `build_fuenfer.py`. Quellen in `fuenfer/`: `fkern.js` (Physik, Regeln, Bots, läuft in Node), `fszene.js` (3D), `fspiel.js` (Ablauf, Steuerung, Auswertung), `kopf.html`.
+- Daten: `tr5.py` → `trk5.py` (beide Fünferreihen aus der Finalaufnahme) → `pass5b.py` (Pässe) → `bes5.py` (Ballbesitze) → `lib5.py` → `pack5.py` → `lib5.json` (120 Besitze, 423 s, 37 klare Pässe, 31 kamen vorbei). Passseite immer gespiegelt auf +.
+- Verteidiger sucht laufend das echte Stück, das zu Ballort und Reihe passt (`Abwehr`), und gewichtet deine Gewohnheiten (`Merk`). Passgeber (`Passer`) hängt echte Stücke aneinander und endet mit einem echten Anlauf.
+- Ball liegt seitlich neben der Puppe (im Finale 33 mm), geschoben wird mit der Fußseite. Dreierreihe fängt jeden unberührten Pass. Regeln nach ITSF 19.1 (vereinfacht: liegender Ball, gleiche Puppe, drei Banden).
+- Test: `node sim.js 300`, `node sim2.js [m]`, `tf7.py`/`tf8.py` (ganze Runden im Browser). Export `tfoos-fuenfer/1`.
+- **Ballbesitz-Uhr:** steht nur in `uhr.txt` (15). Für die neue Regel 12 eintragen und `baue.sh` laufen lassen, gilt dann für alle drei Labore.
+- Gummifuge: `FUGE` in `puppe.js`, 4,3 mm, nur Optik.

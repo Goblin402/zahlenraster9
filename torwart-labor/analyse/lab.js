@@ -9,7 +9,7 @@ const LAB_VER='lab-3.3';
 const SCHEMA='tfoos-lab/1';
 const DIFFN=['leicht','mittel','schwer'], DIFFL=['Leicht','Mittel','Schwer'];
 const RESET_DELAY=2000;           // ms Pause nach jedem Schuss, erst dann startet die Uhr
-const SHOT_CLOCK=15;              // s pro Versuch, wie in Survival
+const SHOT_CLOCK=window.UHR||15;              // s pro Versuch, wie in Survival
 const FRAME_MS=1000/60;           // Aufzeichnung mit bis zu 60 Bildern pro Sekunde
 const FLUSH_MS=10000;             // alle 10 s sichern
 const PH={idle:0,slide:1,shoot:2,bounce:3,done:4,hold:5};

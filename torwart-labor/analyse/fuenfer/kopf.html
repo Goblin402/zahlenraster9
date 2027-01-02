@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Fünfer-Labor</title><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#3b4650;overflow:hidden;overscroll-behavior:none;font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;color:#e8edf2;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box}button{font-family:inherit}#cv{position:fixed;left:0;top:0;display:block}#sat,#sab{position:fixed;left:0;width:0;visibility:hidden}#sat{height:env(safe-area-inset-top)}#sab{height:env(safe-area-inset-bottom)}
+#top{position:fixed;left:0;right:0;top:0;z-index:5;padding:max(12px,env(safe-area-inset-top)) 14px 26px 58px;display:flex;align-items:center;gap:8px;background:linear-gradient(#05070af0,#05070a00);pointer-events:none}body:not(.run) #hud{display:none}
+#score{flex:1;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums;min-height:44px;display:flex;align-items:center;gap:12px;white-space:nowrap}#score i{font-style:normal;font-weight:600;font-size:13px;color:#aeb8c2}
+.eb{min-height:44px;padding:0 14px;border-radius:13px;border:1px solid #ffffff22;background:#0d1218cc;color:#e8edf2;font-weight:700;font-size:14px;pointer-events:auto}.eb.pri{background:linear-gradient(180deg,#5FC24F,#3f9a36);color:#06210a;border:0}.eb:disabled{opacity:.4}
+#dots{position:fixed;z-index:5;left:0;right:0;top:calc(max(12px,env(safe-area-inset-top)) + 50px);display:flex;justify-content:center;gap:7px;pointer-events:none}#dots b{width:13px;height:13px;border-radius:50%;border:2px solid #ffffff45}#dots b.s{background:#5FC24F;border-color:#5FC24F}#dots b.g{background:#ff6b6b;border-color:#ff6b6b;border-radius:3px}
+#msg{position:fixed;z-index:6;left:12px;right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 84px);text-align:center;font-size:17px;font-weight:700;color:#e8edf2;text-shadow:0 2px 8px #000,0 0 3px #000;pointer-events:none}#msg.good,#msg.bad{font-size:34px;font-weight:900;color:#7ddc6d}#msg.bad{color:#ff8585}#msg small{display:block;font-size:15px;font-weight:700;color:#e8edf2;margin-top:3px}
+#uhr{position:fixed;z-index:5;left:14px;right:14px;top:calc(max(12px,env(safe-area-inset-top)) + 74px);height:4px;border-radius:3px;background:#ffffff22;overflow:hidden;opacity:0;pointer-events:none}#uhr i{display:block;height:100%;background:#5FC24F;transform-origin:left;border-radius:3px}#uz{position:fixed;z-index:5;right:16px;top:calc(max(12px,env(safe-area-inset-top)) + 82px);font-size:26px;font-weight:900;color:#ff8585;text-shadow:0 2px 8px #000;pointer-events:none;font-variant-numeric:tabular-nums}
+.pad{position:fixed;z-index:4;border-radius:22px;background:#ffffff0f;border:1px solid #ffffff26;touch-action:none}.pad .pl{position:absolute;left:0;right:0;text-align:center;font-size:12px;font-weight:700;opacity:.9;top:9px;pointer-events:none}
+.pad .tr{position:absolute;left:50%;width:4px;margin-left:-2px;top:34px;bottom:14px;background:#ffffff2b;border-radius:2px}#kn{position:absolute;left:50%;top:calc(50% + 10px);width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:#45A83C;box-shadow:0 0 0 6px #45A83C33;pointer-events:none}.pad.act #kn{box-shadow:0 0 0 12px #45A83C55}
+#padP{display:flex;align-items:center;justify-content:center;background:#45A83C2b;border-color:#5FC24F88}#padP b{font-size:24px;font-weight:900;pointer-events:none}#padP.act{background:#5FC24F77}#padP.zu{background:#ffffff0a;border-color:#ffffff22}#padP.zu b{opacity:.45}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;max-height:88dvh;overflow:auto;-webkit-overflow-scrolling:touch;z-index:30;background:#0b1016fa;border-top:1px solid #ffffff1f;border-radius:22px 22px 0 0;padding:20px 16px max(24px,env(safe-area-inset-bottom));display:none;max-width:560px;margin:0 auto}
+.sheet.on{display:block}.sheet h2{margin:0 0 12px;font-size:22px}.sheet h3{font-size:15px;color:#e8edf2;margin:20px 0 8px}.sheet p{font-size:15px;line-height:1.45;color:#c4ccd4;margin:8px 0}.sheet p b{color:#fff}.sheet .mu{font-size:13px;color:#98a2ad}
+.seg2{display:flex;gap:8px}.seg2 button{flex:1;min-height:48px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff0c;color:#dfe6ec;font-weight:700;font-size:15px;padding:0 4px}.seg2 button.on{background:#45A83C2e;border-color:#5FC24F;color:#fff}
+.go{width:100%;min-height:54px;font-size:17px;margin-top:14px}.row2{display:flex;gap:8px;margin-top:10px}.row2 .eb{flex:1}.mehr{display:block;width:100%;min-height:48px;margin-top:10px;background:none;border:0;color:#aeb8c2;font-weight:700;font-size:15px}
+.fd{padding:11px 13px;border-radius:13px;background:#ff6b6b14;border:1px solid #ff6b6b38;margin:8px 0;font-size:15px;line-height:1.4}.fd.ok{background:#5FC24F14;border-color:#5FC24F38}
+.big{font-size:44px;font-weight:900;line-height:1.05}.big small{font-size:17px;font-weight:700;color:#aeb8c2}.tf{display:flex;gap:8px;margin-bottom:12px}.tf div{flex:1;border-radius:13px;background:#ffffff0c;border:1px solid #ffffff18;padding:10px 12px}.tf b{font-size:24px;font-weight:900}.tf small{font-size:14px;color:#aeb8c2;font-weight:700}.tf i{display:block;font-style:normal;font-size:13px;color:#aeb8c2;font-weight:600}
+.st{display:flex;height:30px;border-radius:8px;overflow:hidden}.st i{flex:1}.sh{position:relative;height:20px}.sh b{position:absolute;top:4px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:#5FC24F}.sh b.g{background:#ff6b6b;border-radius:2px}.lr{display:flex;justify-content:space-between;font-size:13px;color:#98a2ad}
+.hb{display:flex;align-items:flex-end;gap:5px;height:74px}.hb div{flex:1;max-width:30px;text-align:center;font-size:12px;color:#c4ccd4}.hb i{display:block;border-radius:5px 5px 2px 2px;background:#45A83C;margin-top:3px}
+#toast{position:fixed;left:50%;top:110px;transform:translateX(-50%);background:#0d1218f2;border:1px solid #ffffff22;padding:10px 14px;border-radius:12px;font-size:14px;z-index:40;display:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas><div id="sat"></div><div id="sab"></div>
+<div id="hud"><div id="top"><div id="score"></div><button class="eb" id="bEnd">Beenden</button></div><div id="dots"></div><div id="uhr"><i></i></div><div id="uz"></div><div id="msg"></div>
+<div class="pad" id="padS"><div class="pl">Fünferreihe</div><div class="tr"></div><div id="kn"></div></div><div class="pad" id="padP"><b>Pass</b></div></div>
+<div class="sheet" id="shMenu"></div><div class="sheet" id="shEnd"></div><div id="toast"></div>

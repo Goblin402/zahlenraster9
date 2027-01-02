@@ -4,7 +4,7 @@
    ===================================================================== */
 (function(){
 'use strict';
-const VER='stuermer-1.4', SHOTS=10, CLOCK=15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
+const VER='stuermer-1.4', SHOTS=10, CLOCK=window.UHR||15, PAUSE=2000, VMAX=2146;     // Stange hoechstens 2 m/s
 const B=window.__mkStuermer(window.__STUERMER), BT=window.__mkStuermer(window.__TONYHIRN);   // Tony hat ein eigenes Netz und merkt sich eigene Gewohnheiten
 const G_MIN=CX-77*UMM, G_MAX=CX+77*UMM, D_MIN=RDMIN, D_MAX=RDMAX;          // Torwart stoppt 14 mm vor dem Pfosten, gemessen am Turniertisch
 const $=id=>document.getElementById(id), mm=x=>(x-CX)/UMM, px=v=>CX+v*UMM, esc=RHY.esc;
@@ -136,7 +136,7 @@ const wissen=()=>{ const M=ST.M; return M.shots?'Er hat schon '+M.shots+'-mal au
 function verlauf(){ const H=ls('hist',[]).filter(h=>h.lv===ST.lv).slice(-12); return H.length<2?'':`<h3>Deine Runden ${ST.lv>2?'gegen':'auf'} ${B.LEV[ST.lv].name}</h3><div class="hb">${H.map(h=>`<div>${h.s}<i style="height:${4+h.s*4.6}px"></i></div>`).join('')}</div><p class="mu">Gehaltene Schüsse von 10, die neueste Runde steht rechts.</p>`; }
 const stufen=()=>`<div class="seg2" id="stLv">${B.LEV.map((l,i)=>`<button data-i="${i}" class="${i===ST.lv?'on':''}">${l.name}</button>`).join('')}</div>`;
 function bindLv(sh,again){ sh.querySelectorAll('#stLv button').forEach(b=>b.onclick=()=>{ ST.lv=+b.dataset.i; sv('lv',ST.lv); again(); }); }
-function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens 15 Sekunden pro Schuss.</p>
+function showMenu(){ const sh=$('shMenu'); sh.innerHTML=`<h2>Halte 10 Schüsse</h2><p>Du bist der Torwart: Schieb links den Torwart und rechts die Zweierreihe. Der Stürmer sucht deine Lücken und hat höchstens ${CLOCK} Sekunden pro Schuss.</p>
    <h3>Wer schießt?</h3>${stufen()}<p class="mu">${['Reagiert langsam (0,36 s), zielt ungenau und lernt langsam.','Reagiert in 0,25 s und zielt ordentlich.','Reagiert in 0,19 s, zielt auf wenige Millimeter genau und lernt schnell.','Nachgebaut nach Tony Spredeman, aus '+window.__TONY.schuesse+' echten Schüssen gegen Pascal Salzgeber und Nico Wohlgemuth. Er schwingt und tippt wie im Spiel, schießt auf Tonys echten Bahnen und liest, wohin du gleich fährst. Mit Ton spielen!','Nachgebaut nach Nico Wohlgemuth, aus '+window.__NICO.schuesse+' echten Schüssen im Finale gegen Tony. Er pendelt schnell mit dem Fuß über dem Ball, der Ball rollt dabei nur knapp halb so weit mit. Manchmal tippt er den Ball zur Seite und holt ihn zurück. Geschossen wird mitten aus dem Pendeln oder direkt nach dem Tipper. Mit Ton spielen!'][ST.lv]}</p>
    <button class="eb pri go" id="stGo">Runde starten</button>${verlauf()}<h3>Sein Wissen über dich</h3><p>${wissen()}</p><div class="row2"><button class="eb" id="stShare">Runden teilen</button><button class="eb" id="stForget" ${ST.M.shots?'':'disabled'}>Wissen löschen</button></div>`;
   closeAll(); sh.classList.add('on'); bindLv(sh,showMenu); $('stGo').onclick=begin; $('stForget').onclick=vergiss; $('stShare').onclick=teilen; prep(); }
